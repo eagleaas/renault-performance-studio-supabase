@@ -19,7 +19,13 @@
   function notify(col) { for (const fn of listeners.get(col) || []) try { fn(); } catch (e) { console.error(e); } }
   function notifyErr(col, e) { for (const fn of errListeners.get(col) || []) try { fn(e); } catch (e2) { console.error(e2); } }
   async function pull(col) {
-    try { await fetchCol(col); notify(col); }
+    try {
+      // Only tell the app when the data really changed. The 15 s poll used to fire every listener
+      // each time, which re-rendered the page and wiped whatever the user was typing.
+      const before = cache.has(col) ? JSON.stringify(cache.get(col)) : null;
+      const rows = await fetchCol(col);
+      if (before === null || before !== JSON.stringify(rows)) notify(col);
+    }
     catch (e) { console.error('[supashim] failed to load collection "' + col + '":', e); notifyErr(col, e); }
   }
   // 15s poll stays as a safety net; real-time (below) is what makes cross-device sync near-instant.
