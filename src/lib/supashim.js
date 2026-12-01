@@ -116,9 +116,8 @@
       const id = crypto.randomUUID().replace(/-/g, '');
       const { error } = await sb.storage.from(BUCKET).upload(id, blob, { contentType: blob.type || 'application/octet-stream' });
       if (error) throw Object.assign(new Error(error.message), { code: 'unavailable' });
-      const { data } = sb.storage.from(BUCKET).getPublicUrl(id);
       await sb.from('blobs').insert({ id, content_type: blob.type || 'application/octet-stream', size_bytes: blob.size || 0 });
-      return { id, url: data.publicUrl, sizeBytes: blob.size || 0, contentType: blob.type || 'application/octet-stream' };
+      return { id, url: '/_blob/' + id, sizeBytes: blob.size || 0, contentType: blob.type || 'application/octet-stream' };
     },
     async delete(id) {
       id = String(id).replace(/^.*\//, '');
@@ -128,6 +127,18 @@
     },
     async list() { return { assets: [], usage: {} }; },
   });
+
+  /* The "blobs" bucket is private. The studio engine reads stored files with fetch('/_blob/<id>'),
+     so answer those requests here from Supabase Storage using the signed-in user's session. */
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const u = typeof input === 'string' ? input : (input && input.url) || '';
+    const m = /^(?:https?:\/\/[^/]+)?\/_blob\/([0-9a-f]+)$/i.exec(u);
+    if (!m) return _fetch(input, init);
+    const { data, error } = await sb.storage.from(BUCKET).download(m[1]);
+    if (error || !data) return new Response('Not found', { status: 404 });
+    return new Response(data, { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
 
   let meCache = null;
   // A transient network blip while fetching the profile must not permanently
