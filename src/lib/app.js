@@ -560,19 +560,22 @@ function emptyData() {
   if (!admin && A.cloud !== 'off') return `<div class="section empty"><strong>No transaction data saved yet</strong>You are signed in as <b>${esc((A.me && A.me.name) || 'a viewer')}</b> with view-only access, so the upload area is hidden. Data can be uploaded by an administrator account, or directly on the studio computer at <b>http://localhost:8080</b>.</div>`;
   return `<div class="section empty"><strong>No transaction data saved yet</strong>${admin ? 'Open <b>Data &amp; imports</b> and upload the DSR achieved (transactions) folder and the Target folder. Files are kept in this artifact\'s cloud storage, so they are available on your phone and laptop.' : 'The administrator has not uploaded data yet. Check back once the transaction and target folders are imported.'}<div style="margin-top:14px">${admin ? '<button class="btn yellow" data-act="goto" data-page="data">Go to Data &amp; imports</button>' : ''}</div></div>`;
 }
-/* 2.2 key figures against the same period last year and the whole of last year (each comparison cell shows the change of the selected period, coloured) */
-function extKeyFigures() {
-  const S = A.S, P = S.P;
+/* "[EM x + BS y]" line for a figure that has an EM and a BS part */
+function wSplit(o, k, f) { return `[EM ${Number.isFinite(o[k + 'EM']) ? f(o[k + 'EM']) : 'N/A'} + BS ${Number.isFinite(o[k + 'BS']) ? f(o[k + 'BS']) : 'N/A'}]`; }
+/* every key figure of one period in one place (used by 17.1, 2.1 and 18.1 so the three tables show the same figures) */
+const _wideCache = new WeakMap();
+function wideVals(st) {
+  if (_wideCache.has(st)) return _wideCache.get(st);
+  const S = A.S, P = S.P, s = st.f.s, e = st.f.e, sm = st.sm, ix = Array.from(st.idx);
   const q = (a, b) => (b ? a / b : NaN);
-  const per = (s, e) => {
-    const st = stats(s, e), sm = st.sm, ix = Array.from(st.idx);
+  const out = (() => {
     const act = [0, 1].map(a => C.summarize(S, ix.filter(i => S.act[i] === a))), eb = C.summarize(S, ix.filter(i => S.act[i] !== 2));
     const pay = [0, 1].map(w => C.summarize(S, ix.filter(i => S.cw[i] === w)));
     const pp = [[], []], pw = [[], []];
     if (P && P.n) for (const i of C.selectParts(S, Object.assign(F({ s, e }), { exCats: [] }))) { if (P.act[i] < 2) pp[P.act[i]].push(i); if (P.cw[i] < 2) pw[P.cw[i]].push(i); }
     const pa = pp.map(l => C.sumParts(S, l)), pc = pw.map(l => C.sumParts(S, l)), o = P && P.n ? oilCalc(F({ s, e })).tot : { l: 0, kg: 0, net: 0 };
     const rosEB = act[0].ros + act[1].ros, partsEB = pa[0].net + pa[1].net, labEB = act[0].labour + act[1].labour;
-    return { has: sm.lines > 0, rev: sm.rev, target: st.ach.target, ach: st.ach.target > 0 ? sm.rev / st.ach.target : NaN, entries: sm.entries, vins: sm.vins, pdi: sm.pdiVins,
+    return { has: sm.lines > 0, rev: sm.rev, target: st.ach.target, gap: st.ach.target > 0 ? sm.rev - st.ach.target : NaN, revPerRo: sm.revPerRo, revPerVin: sm.revPerVin, revWd: st.revWd, ach: st.ach.target > 0 ? sm.rev / st.ach.target : NaN, entries: sm.entries, vins: sm.vins, pdi: sm.pdiVins,
       ros: sm.ros, rosEM: act[0].ros, rosBS: act[1].ros, disc: sm.disc, discEM: act[0].disc, discBS: act[1].disc, discRos: sm.discRos, discRosEM: act[0].discRos, discRosBS: act[1].discRos, discR: sm.rate, discREM: act[0].rate, discRBS: act[1].rate,
       perRos: sm.perRos, wd: st.days.wd, oilL: o.l, oilKg: o.kg, oilRev: o.net, oilP: q(o.net, o.l),
       parts: pc[0].net + pc[1].net, partsC: pc[0].net, partsW: pc[1].net,
@@ -582,7 +585,15 @@ function extKeyFigures() {
       lHr: q(pay[0].labour + pay[1].labour, pay[0].hours + pay[1].hours), lHrC: q(pay[0].labour, pay[0].hours), lHrW: q(pay[1].labour, pay[1].hours),
       lp: q(labEB, act[0].parts + act[1].parts), lpEM: q(act[0].labour, act[0].parts), lpBS: q(act[1].labour, act[1].parts),
       wc: q(act[0].payer[1] + act[1].payer[1], act[0].payer[0] + act[1].payer[0]), wcEM: q(act[0].payer[1], act[0].payer[0]), wcBS: q(act[1].payer[1], act[1].payer[0]) };
-  };
+  })();
+  _wideCache.set(st, out);
+  return out;
+}
+/* 2.2 key figures against the same period last year and the whole of last year (each comparison cell shows the change of the selected period, coloured) */
+function extKeyFigures() {
+  const S = A.S, P = S.P;
+  const q = (a, b) => (b ? a / b : NaN);
+  const per = (s, e) => { const st = stats(s, e), w = wideVals(st), x = extraVals(st, w); return Object.assign({}, w, { other: x.other, lo: x.lo, rep: x.rep }); };
   const fyY = Math.floor(A.f.e / 100) - 1, cur = per(A.f.s, A.f.e), ly = per(A.f.s - 100, A.f.e - 100), fy = per(fyY * 100 + 1, fyY * 100 + 12);
   const E = v => (Number.isFinite(v) ? egp(v) : 'N/A'), N = v => (Number.isFinite(v) ? fmtInt(v) : 'N/A'), Pc = v => (Number.isFinite(v) ? pct(v) : 'N/A');
   const Lt = v => (Number.isFinite(v) ? fmtInt(v) + ' L' : 'N/A'), Kg = v => (Number.isFinite(v) ? `${fmtInt(v)} kg (${(v / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t)` : 'N/A');
@@ -590,7 +601,8 @@ function extKeyFigures() {
   const split = (fmt, k, sub) => (o => `${fmt(o[k])}<div class="mini">[EM ${(sub || fmt)(o[k + 'EM'])} + BS ${(sub || fmt)(o[k + 'BS'])}]</div>`);
   // [label, key, format, change: 'pct' | 'inv' (a rise is worse) | 'pp' (points), sub-line, cell renderer]
   const G = t => ['§' + t];
-  const rows = [['Revenue', 'rev', E, 'pct'], ['Target', 'target', E, 'pct'], ['Target achievement', 'ach', Pc, 'pp'], ['Car entries', 'entries', N, 'pct'], ['Unique vehicles', 'vins', N, 'pct'], ['PDI vehicles', 'pdi', N, 'pct'],
+  const rows = [['Revenue', 'rev', E, 'pct'], ['Target', 'target', E, 'pct'], ['Target achievement', 'ach', Pc, 'pp'], ['Gap to target', 'gap', E, 'none'], ['Car entries', 'entries', N, 'pct'], ['Unique vehicles', 'vins', N, 'pct'], ['PDI vehicles', 'pdi', N, 'pct'], ['Repeat vehicles', 'rep', N, 'pct'],
+    ['Revenue per RO', 'revPerRo', E, 'pct'], ['Revenue per vehicle', 'revPerVin', E, 'pct'], ['Revenue per working day', 'revWd', E, 'pct'],
     ['Repair orders [EM + BS]', 'ros', N, 'pct'], ['EM', 'rosEM', N, 'pct', 1], ['BS', 'rosBS', N, 'pct', 1],
     ['Discount value [EM + BS]', 'disc', E, 'inv'], ['EM', 'discEM', E, 'inv', 1], ['BS', 'discBS', E, 'inv', 1],
     ['Discounted ROs [EM + BS]', 'discRos', N, 'inv'], ['EM', 'discRosEM', N, 'inv', 1], ['BS', 'discRosBS', N, 'inv', 1],
@@ -599,16 +611,16 @@ function extKeyFigures() {
     G('Oil'), ['Oil consumed', 'oilL', Lt, 'pct'], ['Oil weight', 'oilKg', Kg, 'pct'], ['Oil revenue', 'oilRev', E, 'pct'], ['Oil price for 1 litre (EGP)', 'oilP', E, 'pct'],
     G('Parts'), ['Parts revenue [cash + warranty] (EGP)', 'parts', E, 'pct'], ['Cash', 'partsC', E, 'pct', 1], ['Warranty', 'partsW', E, 'pct', 1],
     ['Parts per RO [EM + BS]', 'pRo', E, 'pct'], ['EM', 'pRoEM', E, 'pct', 1], ['BS', 'pRoBS', E, 'pct', 1], ['Parts per VTP [EM + BS] (EGP)', 'pVin', E, 'pct'], ['EM', 'pVinEM', E, 'pct', 1], ['BS', 'pVinBS', E, 'pct', 1],
-    G('Labour'), ['Labour revenue [cash + warranty] (EGP)', 'lab', E, 'pct'], ['Cash', 'labC', E, 'pct', 1], ['Warranty', 'labW', E, 'pct', 1],
+    G('Labour'), ['Labour revenue [cash + warranty] (EGP)', 'lab', E, 'pct'], ['Cash', 'labC', E, 'pct', 1], ['Warranty', 'labW', E, 'pct', 1], ['Other revenue (EGP)', 'other', E, 'pct'], ['Labour + other revenue (EGP)', 'lo', E, 'pct'],
     ['Labour per RO [EM + BS]', 'lRo', E, 'pct'], ['EM', 'lRoEM', E, 'pct', 1], ['BS', 'lRoBS', E, 'pct', 1], ['Labour per VTP [EM + BS]', 'lVin', E, 'pct'], ['EM', 'lVinEM', E, 'pct', 1], ['BS', 'lVinBS', E, 'pct', 1],
     ['Labour / hours (cash + warranty)', 'lHr', E, 'pct'], ['Cash', 'lHrC', E, 'pct', 1], ['Warranty', 'lHrW', E, 'pct', 1],
     G('Ratios'), ['Labour / parts ratio [EM + BS]', 'lp', Pc, 'pp'], ['EM', 'lpEM', Pc, 'pp', 1], ['BS', 'lpBS', Pc, 'pp', 1], ['Warranty / cash ratio [EM + BS]', 'wc', Pc, 'ppi'], ['EM', 'wcEM', Pc, 'ppi', 1], ['BS', 'wcBS', Pc, 'ppi', 1]];
   const show = (o, r) => (r[5] ? r[5](o) : r[2](o[r[1]]));
-  const cell = (o, r) => { if (!o.has) return '<span class="mini">not loaded</span>'; const v = o[r[1]], c = cur[r[1]]; const ch = r[3] === 'pp' ? ppChip(c - v) : r[3] === 'ppi' ? ppChip(c - v, true) : deltaChip(chg(c, v), r[3] === 'inv'); return `${show(o, r)} ${ch}`; };
+  const cell = (o, r) => { if (!o.has) return '<span class="mini">not loaded</span>'; const v = o[r[1]], c = cur[r[1]]; const ch = r[3] === 'none' ? '' : r[3] === 'pp' ? ppChip(c - v) : r[3] === 'ppi' ? ppChip(c - v, true) : deltaChip(chg(c, v), r[3] === 'inv'); return `${show(o, r)} ${ch}`; };
   // the Excel: each value in its own cell, with the change in the next column (green better, red worse)
   const lyT = periodText({ s: A.f.s - 100, e: A.f.e - 100 }), xHead = ['Key figure', `${periodText(A.f)} (selected)`, `${lyT} (same period last year)`, `Change vs ${lyT}`, `Jan–Dec ${fyY} (last year)`, `Change vs Jan–Dec ${fyY}`];
   const xv = (o, r) => { if (!o.has) return 'not loaded'; const v = o[r[1]]; if (!Number.isFinite(v)) return 'N/A'; return r[2] === Pc ? { pct: v } : Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100; };
-  const xc = (o, r) => { if (!o.has) return ''; const v = o[r[1]], c = cur[r[1]]; if (!Number.isFinite(v) || !Number.isFinite(c)) return ''; if (r[3] === 'pp' || r[3] === 'ppi') { const d = c - v; return { pp: d, good: r[3] === 'ppi' ? d < 0 : d > 0 }; } const d = chg(c, v); return Number.isFinite(d) ? { pct: d, signed: true, good: r[3] === 'inv' ? d < 0 : d > 0 } : ''; };
+  const xc = (o, r) => { if (!o.has) return ''; const v = o[r[1]], c = cur[r[1]]; if (r[3] === 'none' || !Number.isFinite(v) || !Number.isFinite(c)) return ''; if (r[3] === 'pp' || r[3] === 'ppi') { const d = c - v; return { pp: d, good: r[3] === 'ppi' ? d < 0 : d > 0 }; } const d = chg(c, v); return Number.isFinite(d) ? { pct: d, signed: true, good: r[3] === 'inv' ? d < 0 : d > 0 } : ''; };
   // every main figure is bold across the whole row (selected period, same period last year, last year); EM / BS and cash / warranty lines stay regular
   const xRows = () => rows.map((r, k) => { if (r.length === 1) { const a = [r[0].slice(1).toUpperCase(), '', '', '', '', '']; a._grp = true; return a; } const a = [r[4] ? '    ' + r[0] : r[0], xv(cur, r), xv(ly, r), xc(ly, r), xv(fy, r), xc(fy, r)]; if (!r[4]) a._bold = true; return a; });
   const out = rows.map(r => (r.length === 1 ? { _cls: 'grp', cells: [`<b>${r[0].slice(1).toUpperCase()}</b>`, '', '', ''] } : [r[4] ? `<span style="display:inline-block;min-width:230px;padding-left:18px;color:var(--muted)">${r[0]}</span>` : `<b style="display:inline-block;min-width:230px">${r[0]}</b>`, r[4] ? show(cur, r) : `<b>${show(cur, r)}</b>`, cell(ly, r), cell(fy, r)]));
@@ -632,9 +644,9 @@ function pageOverview() {
     { label: 'Unique vehicles', value: fmtInt(sm.vins), count: true, note: `${cmpNote(sm.vins, py.vins)}<br>Distinct valid VINs`, t: 't-dark' },
     { label: 'Revenue per RO', value: egpC(sm.revPerRo), note: `${cmpNote(sm.revPerRo, py.revPerRo)}<br>${fmtInt(sm.ros)} repair orders (branch + RO)` },
     { label: 'Revenue per vehicle', value: egpC(sm.revPerVin), note: cmpNote(sm.revPerVin, py.revPerVin), t: 't-blue' },
-    { label: 'Discount value', value: egpC(sm.disc), note: `${cmpNote(sm.disc, py.disc, true)}<br>Sum of source discount values`, t: 't-mag' },
-    { label: 'Discount rate', value: pct(sm.rate), note: `${hasPY ? ppChip(sm.rate - py.rate, true) + 'vs prior year' : ''}<br>Discount ÷ (revenue + discount)`, t: 't-amber' },
-    { label: 'Discounted ROs', value: fmtInt(sm.discRos), count: true, note: `${pct(sm.ros ? sm.discRos / sm.ros : NaN)} of repair orders` },
+    { label: 'Discount value', value: egpC(sm.disc), note: `${cmpNote(sm.disc, py.disc, true)}<br>Sum of source discount values<br>${wSplit(xv, 'disc', egpC)}`, t: 't-mag' },
+    { label: 'Discount rate', value: pct(sm.rate), note: `${hasPY ? ppChip(sm.rate - py.rate, true) + 'vs prior year' : ''}<br>Discount ÷ (revenue + discount)<br>${wSplit(xv, 'discR', pct)}`, t: 't-amber' },
+    { label: 'Discounted ROs', value: fmtInt(sm.discRos), count: true, note: `${pct(sm.ros ? sm.discRos / sm.ros : NaN)} of repair orders<br>${wSplit(xv, 'discRos', fmtInt)}` },
     { label: 'Periodic-maintenance ROs', value: fmtInt(sm.perRos), count: true, note: `${cmpNote(sm.perRos, py.perRos)}<br>Recognised by job description rules`, t: 't-blue' },
     { label: 'PDI vehicles', value: fmtInt(sm.pdiVins), count: true, note: 'Proxy for sales, not confirmed retail deliveries', t: 't-mag' },
     { label: 'Revenue per working day', value: egpC(cur.revWd), note: cur.days.missing.length ? `Working days missing for ${cur.days.missing.map(ymLbl).join(', ')}` : `${cur.days.wd} working days from target reports`, t: 't-dark' },
@@ -648,8 +660,21 @@ function pageOverview() {
     { label: 'Warranty labour rate', value: egp(xv.warRate), note: `${xn('warRate')}<br>Same, on warranty lines only`, t: 't-amber' },
     { label: 'Oil consumed', value: Number.isFinite(xv.oilT) ? `${fmtNum1(xv.oilT)} t` : 'N/A', note: `${xn('oilT')}<br>Engine oil from the oil list, in tonnes`, t: 't-mag' },
     { label: 'Oil price', value: egp(xv.oilP), note: `${xn('oilP')}<br>Oil revenue ÷ litres (EGP per litre)`, t: 't-mag' },
-    { label: 'Repair orders', value: fmtInt(xv.ro), count: true, note: `${xn('ro')}<br>Distinct branch + RO, PDI included`, t: 't-dark' },
+    { label: 'Repair orders', value: fmtInt(xv.ro), count: true, note: `${xn('ro')}<br>Distinct branch + RO, PDI included<br>${wSplit(xv, 'ros', fmtInt)}`, t: 't-dark' },
     { label: 'Repeat vehicles', value: fmtInt(xv.rep), count: true, note: Number.isFinite(xv.rep) ? `${xn('rep')}<br>Vehicles that also came in the 12 months before` : 'Needs the 12 months before the period loaded', t: 't-blue' },
+    // the rest of the figures of 17.1 (Focus), so 2.1, 17.1 and 18.1 show the same set
+    { label: 'Parts revenue — cash', value: egpC(xv.partsC), note: `${xn('partsC')}<br>EM + BS parts, cash`, t: 't-blue' },
+    { label: 'Parts revenue — warranty', value: egpC(xv.partsW), note: `${xn('partsW')}<br>EM + BS parts, warranty`, t: 't-blue' },
+    { label: 'Labour revenue — cash', value: egpC(xv.labC), note: `${xn('labC')}<br>EM + BS labour, cash`, t: 't-blue' },
+    { label: 'Labour revenue — warranty', value: egpC(xv.labW), note: `${xn('labW')}<br>EM + BS labour, warranty`, t: 't-blue' },
+    { label: 'Parts per RO', value: egp(xv.pRo), note: `${xn('pRo')}<br>${wSplit(xv, 'pRo', egp)}`, t: 't-dark' },
+    { label: 'Parts per VTP', value: egp(xv.pVin), note: `${xn('pVin')}<br>${wSplit(xv, 'pVin', egp)}`, t: 't-dark' },
+    { label: 'Labour per RO', value: egp(xv.lRo), note: `${xn('lRo')}<br>${wSplit(xv, 'lRo', egp)}`, t: 't-dark' },
+    { label: 'Labour per VTP', value: egp(xv.lVin), note: `${xn('lVin')}<br>${wSplit(xv, 'lVin', egp)}`, t: 't-dark' },
+    { label: 'Labour / parts ratio', value: pct(xv.lp), note: `${xn('lp')}<br>${wSplit(xv, 'lp', pct)}`, t: 't-amber' },
+    { label: 'Warranty / cash ratio', value: pct(xv.wc), note: `${xn('wc')}<br>${wSplit(xv, 'wc', pct)}`, t: 't-amber' },
+    { label: 'Oil weight', value: Number.isFinite(xv.oilKg) ? `${fmtInt(xv.oilKg)} kg` : 'N/A', note: `${xn('oilKg')}<br>${Number.isFinite(xv.oilKg) ? fmtNum1(xv.oilKg / 1000) + ' t' : ''}`, t: 't-mag' },
+    { label: 'Oil revenue', value: egpC(xv.oilRev), note: `${xn('oilRev')}<br>Revenue of the oil lines`, t: 't-mag' },
   ]);
   { const al = buildAlerts(); if (al.length) h += `<div class="notice ${al.some(a => a.level === 'warn') ? 'err' : ''}"><b>${al.length} alert${al.length > 1 ? 's' : ''}.</b> ${al.slice(0, 3).map(a => a.text).join(' ')} <button class="btn small secondary" data-act="goto" data-page="alerts">See all</button></div>`; }
   { const comps = ['L', 'P', 'O'].map(c => C.achievement(A.S, A.T, cur.f, c)); h += sec('Labour, parts and other against budget', 'The DSR split: each component against its own budget from the target reports.', hbars(comps.map((a, k) => ({ label: ['Labour', 'Parts', 'Other'][k], segs: [{ v: a.revenue, color: Number.isFinite(a.ach) ? statusColor(a.ach) : 'var(--blue)' }], marker: a.target, value: `<b>${egpC(a.revenue)}</b>`, sub: achLine(a.revenue, a.target) + `<br><span class="mini">${pct(sm.rev ? [sm.labour, sm.parts, sm.other][k] / sm.rev : NaN)} of revenue</span>` })), { aria: 'Labour parts other' })); }
@@ -1417,10 +1442,11 @@ function histPeriodVals(s0, e0) {
     return v;
   }
   const sm = st.sm; Object.assign(v, { rev: sm.rev, vtp: sm.vins, pdi: sm.pdiVins }, extraVals(st));
+  if (Number.isFinite(v.target) && v.target > 0 && Number.isFinite(v.rev)) { v.ach = v.rev / v.target; v.gap = v.rev - v.target; } else { v.ach = NaN; v.gap = NaN; }
   return v;
 }
 /* figures shared by 18.1 (year by year) and the overview key figures (2.1, and 1.1 when Comparison shows the Overview) */
-function extraVals(st) {
+function extraVals(st, w0) {
   const S = A.S, sm = st.sm, s0 = st.f.s;
   const v = { parts: sm.parts, labour: sm.labour, other: sm.other, lo: sm.labour + sm.other, ro: sm.ros, labRate: sm.labourRate, cashRate: NaN, warRate: NaN, oilT: NaN, oilP: NaN, rep: NaN };
   const oc = oilCalc(F({ s: st.f.s, e: st.f.e })).tot; v.oilT = oc.kg / 1000; v.oilP = oc.l > 0 ? oc.net / oc.l : NaN;
@@ -1429,8 +1455,12 @@ function extraVals(st) {
   // vehicles of the period that also came in the 12 months before it
   const p0 = C.ymAdd(s0, -12), p1 = C.ymAdd(s0, -1);
   if (A.coverage.has(p0) && A.coverage.has(p1)) { const prev = new Set(); for (const i of C.select(S, F({ s: p0, e: p1 }))) prev.add(S.vin[i]); const cur = new Set(); for (const i of st.idx) cur.add(S.vin[i]); let n = 0; for (const x of cur) if (x >= 0 && prev.has(x)) n++; v.rep = n; }
+  // the remaining figures of 17.1, under the same names, so 2.1 and 18.1 can show them too
+  try { const w = w0 || wideVals(st); for (const k of WIDE_KEYS) if (!(k in v)) v[k] = w[k]; } catch (e) { console.error('[wideVals]', e); }
   return v;
 }
+const WIDE_KEYS = ['entries', 'ach', 'gap', 'revPerRo', 'revPerVin', 'revWd', 'ros', 'rosEM', 'rosBS', 'disc', 'discEM', 'discBS', 'discRos', 'discRosEM', 'discRosBS', 'discR', 'discREM', 'discRBS', 'perRos', 'wd', 'oilL', 'oilKg', 'oilRev', 'partsC', 'partsW', 'labC', 'labW',
+  'pRo', 'pRoEM', 'pRoBS', 'pVin', 'pVinEM', 'pVinBS', 'lRo', 'lRoEM', 'lRoBS', 'lVin', 'lVinEM', 'lVinBS', 'lp', 'lpEM', 'lpBS', 'wc', 'wcEM', 'wcBS'];
 function histYearSec() {
   const H = histYears(); if (!H) return '';
   // full years Jan–Dec from 2022; the latest year to date (Jan to the latest month with data)
@@ -1443,19 +1473,27 @@ function histYearSec() {
   const prevSame = ytd && y1 - 1 >= 2022 ? histPeriodVals((y1 - 1) * 100 + 1, (y1 - 1) * 100 + lm) : null;
   const ROWS = [['Target', 'target', egpC], ['Revenue', 'rev', egpC], ['Parts', 'parts', egpC], ['Labour', 'labour', egpC], ['Other', 'other', egpC], ['Labour + other', 'lo', egpC],
     ['Labour rate (EGP per billed hour)', 'labRate', v => egp(v)], ['Cash labour rate (EGP per billed hour)', 'cashRate', v => egp(v)], ['Warranty labour rate (EGP per billed hour)', 'warRate', v => egp(v)],
-    ['Oil consumed (tonnes)', 'oilT', v => `${fmtNum1(v)} t`], ['Oil price (EGP per litre)', 'oilP', v => egp(v)], ['VTP (vehicles)', 'vtp', fmtInt], ['Repair orders', 'ro', fmtInt], ['PDI vehicles', 'pdi', fmtInt], ['Repeat vehicles from the previous year', 'rep', fmtInt]];
+    ['Oil consumed (tonnes)', 'oilT', v => `${fmtNum1(v)} t`], ['Oil price (EGP per litre)', 'oilP', v => egp(v)], ['VTP (vehicles)', 'vtp', fmtInt], ['Repair orders', 'ro', fmtInt], ['PDI vehicles', 'pdi', fmtInt], ['Repeat vehicles from the previous year', 'rep', fmtInt],
+    // the rest of the figures of 17.1 / 2.1, so the three tables show the same set (EM + BS where the figure has both)
+    ['Target achievement', 'ach', pct], ['Gap to target', 'gap', egpC], ['Car entries', 'entries', fmtInt], ['Revenue per RO', 'revPerRo', egp], ['Revenue per vehicle', 'revPerVin', egp], ['Revenue per working day', 'revWd', egp], ['Working days', 'wd', fmtInt],
+    ['Repair orders [EM + BS]', 'ros', fmtInt, 1], ['Discount value [EM + BS]', 'disc', egpC, 1], ['Discounted ROs [EM + BS]', 'discRos', fmtInt, 1], ['Discount rate [EM + BS]', 'discR', pct, 1], ['Periodic-maintenance ROs', 'perRos', fmtInt],
+    ['Oil consumed (litres)', 'oilL', v => `${fmtInt(v)} L`], ['Oil weight (kg)', 'oilKg', v => `${fmtInt(v)} kg`], ['Oil revenue', 'oilRev', egpC],
+    ['Parts revenue — cash', 'partsC', egpC], ['Parts revenue — warranty', 'partsW', egpC], ['Labour revenue — cash', 'labC', egpC], ['Labour revenue — warranty', 'labW', egpC],
+    ['Parts per RO [EM + BS]', 'pRo', egp, 1], ['Parts per VTP [EM + BS]', 'pVin', egp, 1], ['Labour per RO [EM + BS]', 'lRo', egp, 1], ['Labour per VTP [EM + BS]', 'lVin', egp, 1],
+    ['Labour / parts ratio [EM + BS]', 'lp', pct, 1], ['Warranty / cash ratio [EM + BS]', 'wc', pct, 1]];
   const dash = '<span class="mini">—</span>', chip = d => (Number.isFinite(d) ? deltaChip(d) : '<span class="delta flat">n/a</span>');
   const g = (y, key) => { const c = vals.get(y); return c && Number.isFinite(c[key]) ? c[key] : NaN; };
   const gs = key => (prevSame && Number.isFinite(prevSame[key]) ? prevSame[key] : NaN);
   // change from year a to year b; into the latest year to date it uses the same months of the year before
   const step = (a, b, key) => { const va = b === y1 && ytd ? gs(key) : g(a, key), vb = g(b, key); return Number.isFinite(va) && va && Number.isFinite(vb) ? vb / va - 1 : NaN; };
-  const cell = (y, key, fm) => {
+  const cell = (y, key, fm, sp) => {
     const v = g(y, key); if (!Number.isFinite(v)) return dash;
-    return `<div style="white-space:nowrap">${chip(step(y - 1, y, key))} <b>${fm(v)}</b></div>`;
+    const sub = sp ? `<div class="mini">[EM ${Number.isFinite(g(y, key + 'EM')) ? fm(g(y, key + 'EM')) : 'N/A'} + BS ${Number.isFinite(g(y, key + 'BS')) ? fm(g(y, key + 'BS')) : 'N/A'}]</div>` : '';
+    return `<div style="white-space:nowrap">${chip(step(y - 1, y, key))} <b>${fm(v)}</b></div>${sub}`;
   };
   const head = ['Figure'].concat(years.map(lbl));
-  const rows = ROWS.map(([lb, key, fm]) => [`<b>${lb}</b>`].concat(years.map(y => cell(y, key, fm))));
-  const full = () => ROWS.map(([lb, key]) => [lb].concat(years.map(y => { const v = g(y, key); return Number.isFinite(v) ? (key === 'oilT' || key === 'labRate' || key === 'cashRate' || key === 'warRate' || key === 'oilP' ? Math.round(v * 10) / 10 : Math.round(v)) : ''; })));
+  const rows = ROWS.map(([lb, key, fm, sp]) => [`<b>${lb}</b>`].concat(years.map(y => cell(y, key, fm, sp))));
+  const full = () => ROWS.map(([lb, key]) => [lb].concat(years.map(y => { const v = g(y, key); return Number.isFinite(v) ? (key === 'oilT' || key === 'labRate' || key === 'cashRate' || key === 'warRate' || key === 'oilP' ? Math.round(v * 10) / 10 : (key === 'ach' || key === 'discR' || key === 'lp' || key === 'wc') ? Math.round(v * 10000) / 10000 : Math.round(v)) : ''; })));
   return sec('Year by year', `Each column is one full year, January to December, from 2022; ${y1} is the year to date (January to ${FMON[lm - 1]}). In each cell: (change against the year before) <b>value</b>; green = up, red = down.${ytd ? ` The change into ${y1} compares with January–${FMON[lm - 1]} ${y1 - 1}, the same months.` : ''} Labour rate = labour revenue ÷ billed hours; cash and warranty labour rates = the same on cash lines and on warranty lines. Oil price = oil revenue ÷ litres. Repeat vehicles = vehicles of the year that also came in the 12 months before it. Follows the branch and EM/BS filter; not the month range.`,
     table(head, rows, { align: [''].concat(years.map(() => 'num')), fullHead: () => head, fullFn: full }));
 }
