@@ -2,6 +2,22 @@
 /* ================================================================
    Renault Egypt After-Sales Performance Studio — application layer
    ================================================================ */
+/* ================================================================
+   APP INDEX (search for the function name; details in MAP.md at the repo root)
+   Tab no. = position in PAGES + 1 = first number of every chart/table id (17.1 = tab 17, item 1).
+    1 Comparison  pageCompareAll     2 Overview   pageOverview     3 Operations  pageOps
+    4 VTP         pageVtp            5 Alerts     pageAlerts       6 Trends      pageTrends
+    7 Branches    pageBranches       8 Bays       pageBays         9 Parts       pageParts
+   10 Labour      pageLabour        11 Models    pageModels       12 Advisors   pageAdvisors
+   13 Customers   pageCustomers     14 PDI       pagePdi          15 Follow-up  pageFollowup
+   16 Cash&Warr.  pageCwDetail      17 Focus     pageFocus        18 History    pageHistory
+   19 Output      pageOutput        20 Data      pageData         21 Team       pageTeam
+   22 Service prices  pagePrices (prices of every service per model, from the service workbooks; needs no transaction data)
+   Blocks (search the "=====" banners): state (A) / cloud / data build (rebuild) / filters / charts (lineChart, hbars, table, cards)
+   / pages / render / import workflow / exports / V2 helpers / fast report (fr*) / comparison engine / numbering registry (NUM, sec)
+   / chart finder / official template export / events / boot.
+   Key figures shared by three tables: wideVals() -> 17.1 extKeyFigures, 2.1 pageOverview cards, 18.1 histYearSec (via extraVals).
+   ================================================================ */
 const C = window.CORE;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,7 +58,9 @@ const PAGES = [
   { id: 'output', name: 'Output (PPT & PDF)', title: 'Output — PowerPoint & PDF', ico: '⎙' },
   { id: 'data', name: 'Data & imports', title: 'Data & Imports', ico: '⇪' },
   { id: 'team', name: 'Team access', title: 'Team Access', ico: '♧' },
+  { id: 'prices', name: 'Service prices', title: 'Service Prices by Model', ico: '£' },
 ];
+const NOFILT = ['data', 'team', 'prices'];
 const ACT_NAMES = ['EM', 'BS', 'PDI'];
 
 /* ======================= state ======================= */
@@ -1758,6 +1776,42 @@ function auditSection() {
   return sec('Audit history', 'Latest 60 changes.', table(['When', 'Change', 'Detail', 'By'], A.audit.map(a => [`<span class="mini">${tsLbl(a.at)}</span>`, esc(a.action), `<span class="mini">${esc(a.detail)}</span>`, esc(a.byName || (a.by === A.myId ? 'You' : '—'))]), { align: ['', '', '', ''], maxH: 420 }));
 }
 
+/* ======================= page: service prices (from the service schedule workbooks) ======================= */
+function pagePrices() {
+  const seen = new Set();
+  const all = (A.schedules || []).filter(s => s.svc && s.svc.cols && s.svc.cols.length).filter(s => { const k = s.model + '|' + s.svc.cols.map(c => c.total).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (!(A.schedules || []).length) return `<div class="section empty"><strong>No service price list is loaded</strong>Upload the <b>service … 2026.xlsx</b> and <b>new model service … 2026.xlsx</b> workbooks in Data &amp; imports. Every model sheet shows its service prices here.</div>`;
+  if (!all.length) return `<div class="section empty"><strong>The saved schedules have no prices yet</strong>Upload the same service workbooks again in Data &amp; imports (they will be offered as “replace”) so the prices are read.</div>`;
+  const E = v => (Number.isFinite(v) && v > 0 ? fmtInt(v) : '<span class="mini">—</span>');
+  const kLbl = c => c.km.map(k => k / 1000 + 'K').join(' · ');
+  const sel = A.prModel && all.some(s => s.model === A.prModel) ? A.prModel : '';
+  const list = sel ? all.filter(s => s.model === sel) : all;
+  const tot = s => s.svc.cols.map(c => c.total).filter(v => v > 0);
+  const lo = Math.min(...all.flatMap(tot)), hi = Math.max(...all.flatMap(tot));
+  const rates = all.map(s => s.svc.rate).filter(v => v > 0);
+  let h = `<div class="toolbar" style="margin:0 0 12px;align-items:flex-end"><div class="field wide"><label for="pr-model">Model</label><select id="pr-model" data-act="prmodel"><option value="">All models (${all.length})</option>${all.map(s => `<option value="${esc(s.model)}" ${s.model === sel ? 'selected' : ''}>${esc(s.model)}</option>`).join('')}</select></div></div>`;
+  h += cards([
+    { label: 'Models with prices', value: fmtInt(all.length), count: true, note: 'One sheet per model in the uploaded workbooks', t: 't-dark' },
+    { label: 'Lowest service', value: egp(lo), note: 'Cheapest service of any model (total LE)', t: 't-blue' },
+    { label: 'Highest service', value: egp(hi), note: 'Most expensive service of any model (total LE)', t: 't-mag' },
+    { label: 'Labour rate per hour', value: rates.length ? `${fmtInt(Math.min(...rates))} – ${fmtInt(Math.max(...rates))}` : 'N/A', note: 'Range across the models (EGP)', t: 't-amber' },
+  ]);
+  const srow = s => { const t = tot(s); const first = s.svc.cols.find(c => c.km.some(k => k <= 1000)); const reg = s.svc.cols.find(c => c.km.some(k => k > 1000) && c.total > 0);
+    return [`<b>${esc(s.model)}</b>`, `${fmtInt(s.interval)} km`, s.svc.rate ? fmtInt(s.svc.rate) : '—', first && first.total > 0 ? fmtInt(first.total) : '—', reg ? `${fmtInt(reg.total)} <span class="mini">(${kLbl(reg)})</span>` : '—', fmtInt(Math.min(...t)), fmtInt(Math.max(...t)), fmtInt(s.svc.cols.length)]; };
+  h += sec('All models at a glance', 'One line per model: the labour rate, the first service, the first regular service and the cheapest and most expensive service (total LE, spare parts + labour + other).',
+    table(['Model', 'Interval', 'Labour / hour', 'First service', 'First regular service', 'Cheapest', 'Most expensive', 'Services'], list.map(srow), { align: ['', 'num', 'num', 'num', 'num', 'num', 'num', 'num'] }));
+  for (const s of list) {
+    const cols = s.svc.cols;
+    const head = ['Service (km)'].concat(cols.map(c => `<span style="white-space:nowrap">${kLbl(c)}</span>`));
+    const row = (lb, key, cls) => Object.assign([lb].concat(cols.map(c => E(c[key]))), cls ? { _cls: cls } : {});
+    const rows = [Object.assign(['Labour hours'].concat(cols.map(c => (c.hours ? String(Math.round(c.hours * 100) / 100) : '<span class="mini">—</span>'))), {}), row('Spare parts', 'parts'), row('Labour', 'labour'), row('Other', 'other'), row('<b>Total (LE)</b>', 'total', 'total')];
+    const lines = s.svc.lines || [];
+    const ltbl = lines.length ? table(['Spare part', 'Part number', 'Unit price'].concat(cols.map(kLbl)), lines.map(l => [esc(l.name), `<span class="mini" style="white-space:nowrap">${esc(l.no)}</span>`, E(l.unit)].concat(cols.map((c, j) => E(l.amts[j])))), { align: ['', '', 'num'].concat(cols.map(() => 'num')) }) : '';
+    h += sec(`${s.model}`, `Service every ${fmtInt(s.interval)} km · labour rate ${s.svc.rate ? 'EGP ' + fmtInt(s.svc.rate) + ' per hour' : 'not stated'} · prices in EGP as in the uploaded sheet “${esc(s.sheet || '')}”.`,
+      table(head, rows, { align: ['', ...cols.map(() => 'num')] }) + (ltbl ? `<details class="box"><summary>Spare parts, line by line</summary>${ltbl}</details>` : ''));
+  }
+  return h;
+}
 /* ======================= page: team ======================= */
 function pageTeam() {
   const admin = A.canEdit;
@@ -1787,7 +1841,7 @@ const FILTER_NOTES = {
 };
 function renderToolbar() {
   const tb = $('toolbar'); const pid = PAGES[A.page].id;
-  const show = A.S && A.S.n && !['data', 'team'].includes(pid) && !(pid === 'compare' && !(A.cx && A.cx.tab === 'classic'));
+  const show = A.S && A.S.n && !NOFILT.includes(pid) && !(pid === 'compare' && !(A.cx && A.cx.tab === 'classic'));
   tb.hidden = !show; if (!show) return;
   const months = monthOptions();
   const mo = (sel) => months.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${ymLbl(m)}</option>`).join('');
@@ -1815,12 +1869,13 @@ function render() {
   $('error').textContent = err ? 'The start month comes after the end month. Choose an earlier From month.' : '';
   const S = A.S;
   let owLines = []; if (S && S.exList) owLines = C.applyOW(S, !!(A.f.noOW && A.cfg.owExSrv !== false), Number(A.cfg.owThreshold) || 50000);
-  $('sub').textContent = S && S.n && !['data', 'team'].includes(p.id) ? `${ymLbl(A.f.s)} to ${ymLbl(A.f.e)} · ${scopeText()} · latest billing date ${dayLbl(S.maxDay)}` : p.id === 'data' ? 'Upload, review, replace and audit the source files behind every figure.' : p.id === 'team' ? 'Roles and branch scopes for the people this studio is shared with.' : (A.importsLoaded ? 'Upload the target and DSR achieved folders to begin.' : 'Loading saved data…');
+  $('sub').textContent = S && S.n && !NOFILT.includes(p.id) ? `${ymLbl(A.f.s)} to ${ymLbl(A.f.e)} · ${scopeText()} · latest billing date ${dayLbl(S.maxDay)}` : p.id === 'data' ? 'Upload, review, replace and audit the source files behind every figure.' : p.id === 'team' ? 'Roles and branch scopes for the people this studio is shared with.' : (A.importsLoaded ? 'Upload the target and DSR achieved folders to begin.' : 'Loading saved data…');
   let html;
   numReset(A.page);
   if (!A.importsLoaded) html = `<div class="section empty"><strong>Loading saved data</strong>Connecting to the artifact's cloud storage.</div>`;
   else if (p.id === 'data') html = pageData();
   else if (p.id === 'team') html = pageTeam();
+  else if (p.id === 'prices') html = pagePrices();
   else if (p.id === 'output') { html = pageOutput(); numReset(A.page); }
   else if (!S) html = `<div class="section empty"><strong>Preparing the dashboard</strong>Reading the saved files.</div>`;
   else if (!S.n) html = emptyData();
@@ -1832,7 +1887,7 @@ function render() {
     }
     catch (e) { console.error(e); html = `<div class="section"><div class="notice err">This view could not be calculated: ${esc(e.message)}</div></div>`; }
   }
-  if (owLines.length && !['data', 'team'].includes(p.id)) html = `<div class="notice"><b>One-off warranty excluded:</b> ${owLines.length} REN_EX_SRV line${owLines.length > 1 ? 's' : ''} of EGP ${fmtInt(Number(A.cfg.owThreshold) || 50000)} or more, worth ${egp(owLines.reduce((t, e) => t + e.net, 0))}, are left out of revenue. The list is in Data &amp; imports.</div>` + html;
+  if (owLines.length && !NOFILT.includes(p.id)) html = `<div class="notice"><b>One-off warranty excluded:</b> ${owLines.length} REN_EX_SRV line${owLines.length > 1 ? 's' : ''} of EGP ${fmtInt(Number(A.cfg.owThreshold) || 50000)} or more, worth ${egp(owLines.reduce((t, e) => t + e.net, 0))}, are left out of revenue. The list is in Data &amp; imports.</div>` + html;
   $('content').innerHTML = html;
   bindDrops();
 }
@@ -1918,6 +1973,7 @@ async function stageFiles(items, hint, replaceId) {
       if (replaceId && replaceId !== id) x.note = `Uploaded as a replacement for ${replaceId}, but the content is ${id}.`;
       if (existing) { x.conflict = existing; x.dup = existing.hash === hash; x.action = x.dup ? 'skip' : 'replace';
         if (x.dup && res.kind === 'target' && res.ext && res.ext.totalSales && !(existing.ext && existing.ext.totalSales)) { x.action = 'replace'; x.note = 'Same file as the saved one; it is re-imported only to add the “4- Total Renault — Total Sales” line (table 18.2).'; }
+        if (x.dup && res.kind === 'schedule' && (res.models || []).some(m => m.svc) && !(existing.models || []).some(m => m.svc)) { x.action = 'replace'; x.note = 'Same file as the saved one; it is re-imported only to add the service prices (tab 22).'; }
       } else x.action = 'import';
       const sameStaged = A.staging.find(s => s.id === id && s.hash !== hash); if (sameStaged) { sameStaged.action = 'skip'; }
       if (A.staging.some(s => s.hash === hash)) x.action = 'skip';
@@ -4119,6 +4175,7 @@ function takeItem(title, desc) {
 }
 /* which numbered items open folded, per tab (item numbers inside the tab); a label other than "Show the chart" is given per item */
 const FOLD = {
+  prices: { from: 3, label: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 3, 'Show the table'])) },
   history: { from: 3, label: { 2: 'Show the table', 12: 'Show the table', 13: 'Show the table', 3: 'Show the table', 4: 'Show the table', 5: 'Show the table', 6: 'Show the table', 7: 'Show the table', 8: 'Show the table', 9: 'Show the table', 10: 'Show the table', 11: 'Show the table' } },
   focus: { from: 10, label: { 18: 'Show the table', 10: 'Show the tables', 11: 'Show the tables', 12: 'Show the tables', 13: 'Show the tables', 14: 'Show the tables', 15: 'Show the tables', 16: 'Show the tables', 17: 'Show the tables' } },
   overview: { from: 6 },
@@ -4199,7 +4256,7 @@ function secNum(title, desc, body, right) {
 }
 
 /* ======================= page: output ======================= */
-const ANALYSIS_PAGES = { vtp: () => pageVtp(), alerts: () => pageAlerts(), parts: () => pageParts(), labour: () => pageLabour(), customers: () => pageCustomers(), overview: () => pageOverview(), trends: () => pageTrends(), compare: () => pageCompareAll(), bays: () => pageBays(), ops: () => pageOps(), pdi: () => pagePdi(), branches: () => pageBranches(), models: () => pageModels(), advisors: () => pageAdvisors(), followup: () => pageFollowup(), cwdetail: () => pageCwDetail(), focus: () => pageFocus(), history: () => pageHistory(), data: () => pageData(), team: () => pageTeam() };
+const ANALYSIS_PAGES = { prices: () => pagePrices(), vtp: () => pageVtp(), alerts: () => pageAlerts(), parts: () => pageParts(), labour: () => pageLabour(), customers: () => pageCustomers(), overview: () => pageOverview(), trends: () => pageTrends(), compare: () => pageCompareAll(), bays: () => pageBays(), ops: () => pageOps(), pdi: () => pagePdi(), branches: () => pageBranches(), models: () => pageModels(), advisors: () => pageAdvisors(), followup: () => pageFollowup(), cwdetail: () => pageCwDetail(), focus: () => pageFocus(), history: () => pageHistory(), data: () => pageData(), team: () => pageTeam() };
 let catalogCache = { key: '', items: [] };
 function catalogKey() { return JSON.stringify([A.partsSort || null, A.cwSort || null, A.modelTop || null, A.op ? [A.op.q, A.op.group, [...A.op.months], A.op.showAll] : null, A.cfg.opGroups, A.cfg.opRoutine, A.fBy, A.partsEx ? [...A.partsEx] : null, A.cx, A.cfg.capacity, A.cfg.partCats, A.cfg.partOverride, A.vtpDim, A.partsNoSvc, A.advCard, A.f, A.mode, [...(A.chosen || [])], A.ret, A.fuStatus, A.advScope, A.cmp.mode, A.cmp.ptype, A.cmp.a, A.cmp.b, A.cmp.aS, A.cmp.aE, A.cmp.bS, A.cmp.bE, [...A.cmp.branches], [...A.cmp.months], A.trendGran, A.imports.length, A.S && A.S.n, A.cfg.targetScale]); }
 let catalogPending = false;
@@ -4208,7 +4265,7 @@ function collectCatalog() {
   const items = [];
   PAGES.forEach((p, i) => {
     const fn = ANALYSIS_PAGES[p.id]; if (!fn) return;
-    if (!['data', 'team'].includes(p.id) && !(A.S && A.S.n)) return;
+    if (!NOFILT.includes(p.id) && !(A.S && A.S.n)) return;
     numReset(i);
     try { withFilter(fixRange(filterFor(p.id)), fn); items.push(...NUM.items); } catch (e) { console.error(e); }
   });
@@ -4898,6 +4955,7 @@ document.addEventListener('change', async e => {
   else if (act === 'drivepick') { A.drive.list[+t.dataset.i].pick = t.checked; render(); }
   else if (act === 'plantmap') { const p = Object.assign({}, A.cfg.plants); if (t.value) p[t.dataset.raw] = t.value; else delete p[t.dataset.raw]; saveConfig({ plants: p }, `Plant ${t.dataset.raw} → ${t.value || 'automatic'}`); }
   else if (act === 'trowmap') { const p = Object.assign({}, A.cfg.targetRows); if (t.value) p[t.dataset.raw] = t.value; else delete p[t.dataset.raw]; saveConfig({ targetRows: p }, `Target row ${t.dataset.raw} → ${t.value === '-' ? 'ignored' : t.value || 'automatic'}`); }
+  else if (act === 'prmodel') { A.prModel = t.value; render(); }
   else if (act === 'modelsched') { const p = Object.assign({}, A.cfg.modelSchedule); if (t.value) p[t.dataset.model] = t.value; else delete p[t.dataset.model]; saveConfig({ modelSchedule: p }, `Model ${t.dataset.model} → ${t.value === '-' ? 'no schedule' : t.value || 'automatic'}`); }
   else if (act === 'tscale') saveConfig({ targetScale: Number(t.value) }, `Target units → ${t.options[t.selectedIndex].text}`);
   else if (act === 'foad') saveConfig({ foadRule: t.checked }, `A.M. Foad at Amerya as BS: ${t.checked ? 'on' : 'off'}`);
@@ -5089,7 +5147,7 @@ document.addEventListener('click', async e => {
 });
 
 /* ======================= boot ======================= */
-const NAV_GROUPS = { compare: 'Summary', ops: 'Analysis', customers: 'Customers', output: 'Reports & settings' };
+const NAV_GROUPS = { compare: 'Summary', ops: 'Analysis', customers: 'Customers', output: 'Reports & settings', prices: 'Reference' };
 PAGES.forEach((p, i) => { if (NAV_GROUPS[p.id]) { const g = document.createElement('div'); g.className = 'navgrp'; g.textContent = NAV_GROUPS[p.id]; $('nav').appendChild(g); } const b = document.createElement('button'); b.title = `Tab ${i + 1} — chart numbers start with ${i + 1}.`; b.innerHTML = `<span class="ico" aria-hidden="true">${p.ico}</span>${esc(p.name)}<span class="tno">${i + 1}</span>`; b.onclick = () => { A.page = i; try { localStorage.setItem('ps.page', p.id); } catch (e) {} $('sidebar').classList.remove('open'); render(); window.scrollTo(0, 0); }; $('nav').appendChild(b); });
 $('menu').onclick = () => $('sidebar').classList.toggle('open');
 render();

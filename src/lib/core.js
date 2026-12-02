@@ -381,9 +381,11 @@ function parseMilestones(v, thousandsMode) {
   const s = String(v).trim().replace(/(\d),(000)\b/g, '$1$2');
   return s.split(/[,\s]+/).filter(Boolean).map(t => Number(t.replace(/\./g, ''))).filter(n => n > 0).map(n => (thousandsMode && n < 1000 ? n * 1000 : n));
 }
+/* the header row of a service sheet: "Part Name" / "Parts Name", or a row with both "Part Number" and "Part Price" (one sheet has a stray character in the first cell) */
+const isSchedHdr = r => { const n = (r || []).map(norm); return n.some(c => c === 'partname' || c === 'partsname') || (n.includes('partnumber') && n.includes('partprice')); };
 function parseScheduleSheet(rows, sheetName) {
   let h = -1;
-  for (let i = 0; i < Math.min(rows.length, 12); i++) if ((rows[i] || []).some(c => norm(c) === 'partname')) { h = i; break; }
+  for (let i = 0; i < Math.min(rows.length, 12); i++) if (isSchedHdr(rows[i])) { h = i; break; }
   if (h < 0) return null;
   let model = sheetName;
   for (let i = h - 1; i >= 0; i--) { const c = (rows[i] || []).find(x => x != null && String(x).trim()); if (c && !/service\s*sche/i.test(String(c))) { model = String(c).trim(); break; } }
@@ -400,7 +402,31 @@ function parseScheduleSheet(rows, sheetName) {
   let interval = 0;
   for (let i = 1; i < reg.length; i++) { const d = reg[i] - reg[i - 1]; if (d > 0 && (!interval || d < interval)) interval = d; }
   if (!interval && reg.length) interval = reg[0];
-  return { sheet: sheetName, model, interval, milestones: all, columns: cols.map(c => ({ label: c.label, km: c.km, hours: num(hoursRow[c.j]) || null })), parts: parts.slice(0, 40), partNos, timeMonths: 12 };
+  // prices: the same sheet also carries the price of every service (spare parts, labour, other, total in LE)
+  let svc = null;
+  try {
+    const R2 = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
+    const sum = { parts: null, labour: null, other: null, total: null }, lines = [];
+    for (let i = h + 2; i < rows.length; i++) {
+      const r = rows[i] || [], nm = str(r[0]), k = norm(nm); if (!nm) continue;
+      const amts = cols.map(c => R2(r[c.j]));
+      if (k === 'spareparts') sum.parts = amts;
+      else if (k === 'labour' || k === 'labor') sum.labour = amts;
+      else if (k === 'other') sum.other = amts;
+      else if (k === 'totalle' || k === 'total') sum.total = amts;
+      else if (amts.some(a => a != null && a > 0) || num(r[2]) > 0) lines.push({ name: nm, no: str(r[1]), unit: R2(r[2]), amts });
+    }
+    const at = (a, j) => (a && a[j] != null ? a[j] : null);
+    const scols = cols.map((c, j) => {
+      const lineSum = lines.reduce((t, l) => t + (l.amts[j] || 0), 0);
+      const parts = at(sum.parts, j) != null ? at(sum.parts, j) : Math.round(lineSum * 100) / 100;
+      const labour = at(sum.labour, j) || 0, other = at(sum.other, j) || 0;
+      const total = at(sum.total, j) != null ? at(sum.total, j) : Math.round((parts + labour + other) * 100) / 100;
+      return { label: c.label, km: c.km, hours: num(hoursRow[c.j]) || null, parts, labour, other, total };
+    });
+    if (scols.some(c => c.total > 0)) svc = { rate: R2(hoursRow[2]), cols: scols, lines: lines.filter(l => l.amts.some(a => a != null && a > 0)).slice(0, 60) };
+  } catch (e) { svc = null; }
+  return { sheet: sheetName, model, interval, milestones: all, columns: cols.map(c => ({ label: c.label, km: c.km, hours: num(hoursRow[c.j]) || null })), parts: parts.slice(0, 40), partNos, timeMonths: 12, svc };
 }
 
 /* ===================== workbook sniffing ===================== */
@@ -411,7 +437,7 @@ function analyzeWorkbook(XLSX, wb, fileName) {
   for (const s of sheets) { const top = peek(s.ws); if (findTxnHeader(top) >= 0) { const r = parseTxnRows(rowsOf(s.ws), fileName); r.sheet = s.name; return r; } }
   for (const s of sheets) { const top = peek(s.ws); if (top.some(r => (r || []).some(c => norm(c).startsWith('totalbudget')))) { const r = parseTargetRows(rowsOf(s.ws), fileName); r.sheet = s.name; return r; } }
   const sched = [];
-  for (const s of sheets) { const top = peek(s.ws); if (top.some(r => (r || []).some(c => norm(c) === 'partname'))) { const p = parseScheduleSheet(rowsOf(s.ws), s.name); if (p) sched.push(p); } }
+  for (const s of sheets) { const top = peek(s.ws); if (top.some(isSchedHdr)) { const p = parseScheduleSheet(rowsOf(s.ws), s.name); if (p) sched.push(p); } }
   if (sched.length) return { ok: true, kind: 'schedule', models: sched };
   return { ok: false, kind: 'unknown', error: 'Not recognised as a transaction export, a target (DSR summary) report or a service schedule.' };
 }
