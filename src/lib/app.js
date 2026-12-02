@@ -1787,28 +1787,25 @@ function pagePrices() {
   const sel = A.prModel && all.some(s => s.model === A.prModel) ? A.prModel : '';
   const list = sel ? all.filter(s => s.model === sel) : all;
   const tot = s => s.svc.cols.map(c => c.total).filter(v => v > 0);
-  const lo = Math.min(...all.flatMap(tot)), hi = Math.max(...all.flatMap(tot));
-  const rates = all.map(s => s.svc.rate).filter(v => v > 0);
+  const allT = all.flatMap(tot), lo = Math.min(...allT), hi = Math.max(...allT);
+  /* heat colour of a price: green (cheap) to red (expensive) across every model */
+  const heat = v => { if (!(v > 0)) return '<span class="mini">—</span>'; const t = hi > lo ? (v - lo) / (hi - lo) : 0; return `<span class="pheat" style="background:hsla(${Math.round(140 - 140 * t)},70%,46%,.2);border-color:hsla(${Math.round(140 - 140 * t)},70%,40%,.5)">${fmtInt(v)}</span>`; };
   let h = `<div class="toolbar" style="margin:0 0 12px;align-items:flex-end"><div class="field wide"><label for="pr-model">Model</label><select id="pr-model" data-act="prmodel"><option value="">All models (${all.length})</option>${all.map(s => `<option value="${esc(s.model)}" ${s.model === sel ? 'selected' : ''}>${esc(s.model)}</option>`).join('')}</select></div></div>`;
-  h += cards([
-    { label: 'Models with prices', value: fmtInt(all.length), count: true, note: 'One sheet per model in the uploaded workbooks', t: 't-dark' },
-    { label: 'Lowest service', value: egp(lo), note: 'Cheapest service of any model (total LE)', t: 't-blue' },
-    { label: 'Highest service', value: egp(hi), note: 'Most expensive service of any model (total LE)', t: 't-mag' },
-    { label: 'Labour rate per hour', value: rates.length ? `${fmtInt(Math.min(...rates))} – ${fmtInt(Math.max(...rates))}` : 'N/A', note: 'Range across the models (EGP)', t: 't-amber' },
-  ]);
-  const srow = s => { const t = tot(s); const first = s.svc.cols.find(c => c.km.some(k => k <= 1000)); const reg = s.svc.cols.find(c => c.km.some(k => k > 1000) && c.total > 0);
-    return [`<b>${esc(s.model)}</b>`, `${fmtInt(s.interval)} km`, s.svc.rate ? fmtInt(s.svc.rate) : '—', first && first.total > 0 ? fmtInt(first.total) : '—', reg ? `${fmtInt(reg.total)} <span class="mini">(${kLbl(reg)})</span>` : '—', fmtInt(Math.min(...t)), fmtInt(Math.max(...t)), fmtInt(s.svc.cols.length)]; };
-  h += sec('All models at a glance', 'One line per model: the labour rate, the first service, the first regular service and the cheapest and most expensive service (total LE, spare parts + labour + other).',
-    table(['Model', 'Interval', 'Labour / hour', 'First service', 'First regular service', 'Cheapest', 'Most expensive', 'Services'], list.map(srow), { align: ['', 'num', 'num', 'num', 'num', 'num', 'num', 'num'] }));
+  const srow = s => { const t = tot(s); const first = s.svc.cols.find(c => c.km.some(k => k <= 1000) && c.total > 0); const reg = s.svc.cols.find(c => c.km.some(k => k > 1000) && c.total > 0);
+    return [`<span class="pmodel">${esc(s.model)}</span>`, `<span class="pchip">${fmtInt(s.interval)} km</span>`, s.svc.rate ? `<span class="pchip blue">${fmtInt(s.svc.rate)}</span>` : '<span class="mini">—</span>', heat(first ? first.total : 0), reg ? `${heat(reg.total)} <span class="mini">${kLbl(reg)}</span>` : '<span class="mini">—</span>', heat(Math.min(...t)), heat(Math.max(...t)), `<span class="pchip">${fmtInt(s.svc.cols.length)}</span>`]; };
+  h += sec('All models at a glance', 'One line per model, in EGP (spare parts + labour + other). Green is the cheapest service in the whole list, red the most expensive. Labour / hour is the workshop labour rate.',
+    `<div class="pt">` + table(['Model', 'Interval', 'Labour / hour', 'First service', 'First regular service', 'Cheapest', 'Most expensive', 'Services'], list.map(srow), { align: ['', 'num', 'num', 'num', 'num', 'num', 'num', 'num'] }) + `</div>`);
   for (const s of list) {
-    const cols = s.svc.cols;
+    const cols = s.svc.cols, mx = Math.max(...cols.map(c => c.total || 0)) || 1;
     const head = ['Service (km)'].concat(cols.map(c => `<span style="white-space:nowrap">${kLbl(c)}</span>`));
-    const row = (lb, key, cls) => Object.assign([lb].concat(cols.map(c => E(c[key]))), cls ? { _cls: cls } : {});
-    const rows = [Object.assign(['Labour hours'].concat(cols.map(c => (c.hours ? String(Math.round(c.hours * 100) / 100) : '<span class="mini">—</span>'))), {}), row('Spare parts', 'parts'), row('Labour', 'labour'), row('Other', 'other'), row('<b>Total (LE)</b>', 'total', 'total')];
+    const row = (lb, key, cls) => Object.assign([lb].concat(cols.map(c => E(c[key]))), { _cls: cls });
+    const hoursRow = Object.assign(['Labour hours'].concat(cols.map(c => (c.hours ? String(Math.round(c.hours * 100) / 100) : '<span class="mini">—</span>'))), { _cls: 'pr-hours' });
+    const totRow = Object.assign(['Total (EGP)'].concat(cols.map(c => (c.total > 0 ? `<div class="ptot">${fmtInt(c.total)}</div><div class="pbar"><i style="width:${Math.round(c.total / mx * 100)}%"></i></div>` : '<span class="mini">—</span>'))), { _cls: 'total' });
+    const rows = [hoursRow, row('<span class="pdot p1"></span>Spare parts', 'parts', 'pr-parts'), row('<span class="pdot p2"></span>Labour', 'labour', 'pr-lab'), row('<span class="pdot p3"></span>Other', 'other', 'pr-oth'), totRow];
     const lines = s.svc.lines || [];
-    const ltbl = lines.length ? table(['Spare part', 'Part number', 'Unit price'].concat(cols.map(kLbl)), lines.map(l => [esc(l.name), `<span class="mini" style="white-space:nowrap">${esc(l.no)}</span>`, E(l.unit)].concat(cols.map((c, j) => E(l.amts[j])))), { align: ['', '', 'num'].concat(cols.map(() => 'num')) }) : '';
+    const ltbl = lines.length ? table(['Spare part', 'Part number', 'Unit price'].concat(cols.map(kLbl)), lines.map(l => [`<b>${esc(l.name)}</b>`, l.no ? `<span class="pchip">${esc(l.no)}</span>` : '', E(l.unit)].concat(cols.map((c, j) => E(l.amts[j])))), { align: ['', '', 'num'].concat(cols.map(() => 'num')) }) : '';
     h += sec(`${s.model}`, `Service every ${fmtInt(s.interval)} km · labour rate ${s.svc.rate ? 'EGP ' + fmtInt(s.svc.rate) + ' per hour' : 'not stated'} · prices in EGP as in the uploaded sheet “${esc(s.sheet || '')}”.`,
-      table(head, rows, { align: ['', ...cols.map(() => 'num')] }) + (ltbl ? `<details class="box"><summary>Spare parts, line by line</summary>${ltbl}</details>` : ''));
+      `<div class="pt">` + table(head, rows, { align: ['', ...cols.map(() => 'num')] }) + (ltbl ? `<details class="box"><summary>Spare parts, line by line</summary>${ltbl}</details>` : '') + `</div>`);
   }
   return h;
 }
@@ -4175,7 +4172,7 @@ function takeItem(title, desc) {
 }
 /* which numbered items open folded, per tab (item numbers inside the tab); a label other than "Show the chart" is given per item */
 const FOLD = {
-  prices: { from: 3, label: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 3, 'Show the table'])) },
+  prices: { from: 2, label: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 2, 'Show the table'])) },
   history: { from: 3, label: { 2: 'Show the table', 12: 'Show the table', 13: 'Show the table', 3: 'Show the table', 4: 'Show the table', 5: 'Show the table', 6: 'Show the table', 7: 'Show the table', 8: 'Show the table', 9: 'Show the table', 10: 'Show the table', 11: 'Show the table' } },
   focus: { from: 10, label: { 18: 'Show the table', 10: 'Show the tables', 11: 'Show the tables', 12: 'Show the tables', 13: 'Show the tables', 14: 'Show the tables', 15: 'Show the tables', 16: 'Show the tables', 17: 'Show the tables' } },
   overview: { from: 6 },
