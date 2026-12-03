@@ -647,6 +647,18 @@ function extKeyFigures() {
   const out = rows.map(r => (r.length === 1 ? { _cls: 'grp', cells: [`<b>${r[0].slice(1).toUpperCase()}</b>`, '', '', ''] } : [r[4] ? `<span style="display:inline-block;min-width:230px;padding-left:18px;color:var(--muted)">${r[0]}</span>` : `<b style="display:inline-block;min-width:230px">${r[0]}</b>`, r[4] ? show(cur, r) : `<b>${show(cur, r)}</b>`, cell(ly, r), cell(fy, r)]));
   return sec('Key figures — against last year', `The selected period (${periodText(A.f)}), the same period last year (${periodText({ s: A.f.s - 100, e: A.f.e - 100 })}) and the whole of last year (Jan–Dec ${fyY}). Each last-year cell shows its value and the change of the selected period against it: green is better, red is worse (for discounts, the discount rate and the warranty / cash ratio a rise is red; discount rate = discount ÷ (revenue + discount); achievement and ratios show percentage points). Repair orders and discounted ROs in the total include PDI, so EM + BS is less than the total. Labour / hours = labour revenue ÷ billed labour hours. Oil uses the oil list in Parts.`, table(['Key figure', `${periodText(A.f)} (selected)`, `${periodText({ s: A.f.s - 100, e: A.f.e - 100 })} (same period last year)`, `Jan–Dec ${fyY} (last year, 12 months)`], out, { align: ['', 'num', 'num', 'num'], fullHead: () => xHead, fullFn: () => xRows(), xlGroups: ['id', 'cur', 'ly', 'ly', 'fy', 'fy'], xlBands: { id: '', cur: 'Selected period', ly: 'Same period last year', fy: `Last year (Jan–Dec ${fyY})` } }));
 }
+/* Overview header: one big revenue tile, the branch status list and the payer split. Same figures as below, not numbered. */
+function overviewHero(cur, cmpNote, py) {
+  const S = A.S, sm = cur.sm, ach = cur.ach, hasT = Number.isFinite(ach.target) && ach.target > 0;
+  const tg = branchTargets(cur.f), byB = C.groupBy(S, cur.idx, i => S.br[i]);
+  const rows = [...byB].map(([bi, ix]) => { const o = tg.by.get(bi), rev = C.summarize(S, ix).rev, t = o && o.target > 0 && A.f.act !== 'PDI' ? o.target : 0; return { name: S.branches[bi], rev, ach: t ? o.rev / t : NaN }; }).sort((a, b) => b.rev - a.rev);
+  const dot = x => (Number.isFinite(x) ? statusColor(x) : 'var(--grey)');
+  const status = rows.map(r => `<div class="hs-row"><i class="hs-dot" style="background:${dot(r.ach)}"></i><span>${esc(r.name)}</span><b>${Number.isFinite(r.ach) ? achPct(r.ach) : '<span class="mini">no target</span>'}</b></div>`).join('') || '<div class="mini">No branches for these filters.</div>';
+  const pay = [['Cash', sm.payer[0], 'var(--fg)'], ['Warranty', sm.payer[1], 'var(--amber)'], ['PDI', sm.payer[2], 'var(--grey)']], tot = pay.reduce((n, p) => n + Math.max(0, p[1]), 0) || 1;
+  const payBar = `<div class="hs-bar">${pay.map(p => `<i style="width:${Math.max(0, p[1]) / tot * 100}%;background:${p[2]}"></i>`).join('')}</div><div class="mini">${pay.map(p => `<span><i class="sw sq" style="background:${p[2]}"></i>${p[0]} ${pct(sm.rev ? p[1] / sm.rev : NaN)}</span>`).join(' · ')}</div>`;
+  const sub = hasT ? `${achText(ach.ach)} of target · gap <b>${ach.revenue - ach.target >= 0 ? '+' : '−'}${egpC(Math.abs(ach.revenue - ach.target))}</b>` : 'No target for these months';
+  return `<div class="hero"><div class="hero-main"><div class="hero-big"><span>Total revenue</span><b>${egpC(sm.rev)}</b><span>${sub}</span><span class="hs-cmp">${cmpNote(sm.rev, py.rev)}</span></div><div class="hero-mini"><div><span>Vehicles</span><b>${fmtInt(sm.vins)}</b></div><div><span>Repair orders</span><b>${fmtInt(sm.ros)}</b></div><div><span>Revenue per RO</span><b>${egpC(sm.revPerRo)}</b></div></div></div><div class="hero-side"><h4>Branch status</h4>${status}</div><div class="hero-pay"><h4>Revenue by payer</h4>${payBar}</div></div>`;
+}
 function pageOverview() {
   const S = A.S, cur = stats(A.f.s, A.f.e);
   const sm = cur.sm, prevY = stats(A.f.s - 100, A.f.e - 100), py = prevY.sm;
@@ -654,7 +666,7 @@ function pageOverview() {
   const cmpNote = (a, b, invert) => (hasPY ? `${deltaChip(chg(a, b), invert)}vs same months ${Math.floor(A.f.s / 100) - 1}` : 'No prior-year data loaded');
   const ach = cur.ach;
   const xv = extraVals(cur), xp = hasPY ? extraVals(prevY) : null, xn = k => cmpNote(xv[k], xp ? xp[k] : NaN);
-  let h = cards([
+  let h = overviewHero(cur, cmpNote, py) + cards([
     { label: 'Total revenue', value: egpC(sm.rev), note: `${cmpNote(sm.rev, py.rev)}<br>Signed net invoiced, refunds kept`, t: '' },
     /* no target for the months chosen: say which month's Target file is missing instead of showing EGP 0 */
     ...(() => { const noT = !(Number.isFinite(ach.target) && ach.target > 0); A._noTgtMsg = noT && ach.missingMonths.length ? `No Target file loaded for ${ach.missingMonths.map(ymLbl).join(', ')}. Import it in Data &amp; imports.` : ''; return []; })(),

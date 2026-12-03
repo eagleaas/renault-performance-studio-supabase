@@ -322,3 +322,22 @@ body{font-size:15px}
   .table tr.grp td:first-child{background:#000}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Overview header: hero revenue tile + branch status + payer bar */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;margin:0 0 16px}
+.hero-main{display:flex;flex-direction:column;gap:8px}
+.hero-big{background:#ffe600;color:#000;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.hero-big b{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.hero-big span{font-size:13px}.hero-big .ach{color:#000}
+.hero-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hero-mini div{background:var(--sheet);border:1.5px solid var(--line);border-radius:10px;padding:9px 11px}
+.hero-mini span{display:block;font-size:11px;color:var(--muted)}.hero-mini b{font-size:18px;font-variant-numeric:tabular-nums}
+.hero-side,.hero-pay{background:var(--sheet);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.hero-pay{grid-column:1 / -1}
+.hero h4{margin:0 0 8px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700}
+.hs-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line-2);font-size:13px}
+.hs-row:last-child{border-bottom:0}.hs-row b{margin-left:auto;font-variant-numeric:tabular-nums}
+.hs-dot{width:11px;height:11px;border-radius:50%;flex:none;border:1.5px solid var(--fg);display:inline-block}
+.hs-bar{display:flex;height:12px;border-radius:7px;overflow:hidden;border:1px solid var(--line);margin:2px 0 6px}.hs-bar i{display:block}
+.hs-cmp{font-size:12px;opacity:.85}
+@media(max-width:730px){.hero{grid-template-columns:1fr}.hero-big b{font-size:28px}.hero-mini{grid-template-columns:repeat(3,minmax(0,1fr))}}
