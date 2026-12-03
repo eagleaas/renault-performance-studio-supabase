@@ -4205,8 +4205,6 @@ const FOLD = {
   prices: { from: 2, label: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 2, 'Show the table'])) },
   history: { from: 3, label: { 2: 'Show the table', 12: 'Show the table', 13: 'Show the table', 3: 'Show the table', 4: 'Show the table', 5: 'Show the table', 6: 'Show the table', 7: 'Show the table', 8: 'Show the table', 9: 'Show the table', 10: 'Show the table', 11: 'Show the table' } },
   focus: { from: 10, label: { 18: 'Show the table', 10: 'Show the tables', 11: 'Show the tables', 12: 'Show the tables', 13: 'Show the tables', 14: 'Show the tables', 15: 'Show the tables', 16: 'Show the tables', 17: 'Show the tables' } },
-  overview: { from: 6 },
-  ops: { from: 3 },
   vtp: { from: 3 },
   trends: { from: 3 },
   branches: { from: 3, label: { 11: 'Show the table' } },
