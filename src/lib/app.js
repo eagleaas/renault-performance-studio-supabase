@@ -1467,7 +1467,7 @@ function histPeriodVals(s0, e0) {
 function extraVals(st, w0) {
   const S = A.S, sm = st.sm, s0 = st.f.s;
   const v = { parts: sm.parts, labour: sm.labour, other: sm.other, lo: sm.labour + sm.other, ro: sm.ros, labRate: sm.labourRate, cashRate: NaN, warRate: NaN, oilT: NaN, oilP: NaN, rep: NaN };
-  const oc = oilCalc(F({ s: st.f.s, e: st.f.e })).tot; v.oilT = oc.kg / 1000; v.oilP = oc.l > 0 ? oc.net / oc.l : NaN;
+  const oc = oilCalc(F({ s: st.f.s, e: st.f.e })).tot; v.oilT = oc.kg / 1000; v.oilL = oc.l; v.oilP = oc.l > 0 ? oc.net / oc.l : NaN;
   // labour rate = labour revenue ÷ billed hours; warranty rate = the same on warranty lines only
   { let wl = 0, wh = 0, cl = 0, ch = 0; for (const i of st.idx) { if (S.cw[i] === 1) { wl += S.netL[i]; wh += S.hours[i]; } else { cl += S.netL[i]; ch += S.hours[i]; } } v.warRate = wh > 0 ? wl / wh : NaN; v.cashRate = ch > 0 ? cl / ch : NaN; }
   // vehicles of the period that also came in the 12 months before it
@@ -1479,6 +1479,15 @@ function extraVals(st, w0) {
 }
 const WIDE_KEYS = ['entries', 'ach', 'gap', 'revPerRo', 'revPerVin', 'revWd', 'ros', 'rosEM', 'rosBS', 'disc', 'discEM', 'discBS', 'discRos', 'discRosEM', 'discRosBS', 'discR', 'discREM', 'discRBS', 'perRos', 'wd', 'oilL', 'oilKg', 'oilRev', 'partsC', 'partsW', 'labC', 'labW',
   'pRo', 'pRoEM', 'pRoBS', 'pVin', 'pVinEM', 'pVinBS', 'lRo', 'lRoEM', 'lRoBS', 'lVin', 'lVinEM', 'lVinBS', 'lp', 'lpEM', 'lpBS', 'wc', 'wcEM', 'wcBS'];
+/* “237.475 t (279,491 L)”: tonnes with three decimals, litres in brackets */
+function oilTL(t, l) { const n = x => x.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); return n(t) + ' t' + (Number.isFinite(l) ? ` (${Math.round(l).toLocaleString('en-US')} L)` : ''); }
+/* one line saying whether “Target adjustment by year” is set (and for which years) */
+function adjNote() {
+  const adj = A.cfg.targetAdj || {}, ys = Object.keys(adj).filter(y => adj[y] && Number(adj[y].pct) > 0 && adj[y].mode !== 'none').sort();
+  if (!ys.length) return ' <b>Target adjustment by year: none</b> — the targets are exactly as in the target reports.';
+  const wd = { inc: 'increased by', dec: 'decreased by', remove: 'an uplift of' };
+  return ' <b>Target adjustment by year is set:</b> ' + ys.map(y => { const a = adj[y]; return `${y} target ${wd[a.mode] || ''} ${Number(a.pct)}%${a.mode === 'remove' ? ' removed' : ''}${Array.isArray(a.months) ? ' (' + a.months.map(m => MON[m - 1]).join(', ') + ')' : ''}`; }).join('; ') + '. Only targets change, never the actual figures.';
+}
 function histYearSec() {
   const H = histYears(); if (!H) return '';
   // full years Jan–Dec from 2022; the latest year to date (Jan to the latest month with data)
@@ -1491,11 +1500,11 @@ function histYearSec() {
   const prevSame = ytd && y1 - 1 >= 2022 ? histPeriodVals((y1 - 1) * 100 + 1, (y1 - 1) * 100 + lm) : null;
   const ROWS = [['Target', 'target', egpC], ['Revenue', 'rev', egpC], ['Parts', 'parts', egpC], ['Labour', 'labour', egpC], ['Other', 'other', egpC], ['Labour + other', 'lo', egpC],
     ['Labour rate (EGP per billed hour)', 'labRate', v => egp(v)], ['Cash labour rate (EGP per billed hour)', 'cashRate', v => egp(v)], ['Warranty labour rate (EGP per billed hour)', 'warRate', v => egp(v)],
-    ['Oil consumed (tonnes)', 'oilT', v => `${fmtNum1(v)} t`], ['Oil price (EGP per litre)', 'oilP', v => egp(v)], ['VTP (vehicles)', 'vtp', fmtInt], ['Repair orders', 'ro', fmtInt], ['PDI vehicles', 'pdi', fmtInt], ['Repeat vehicles from the previous year', 'rep', fmtInt],
+    ['Oil consumed', 'oilT', v => fmtNum1(v) + ' t'], ['Oil price (EGP per litre)', 'oilP', v => egp(v)], ['VTP (vehicles)', 'vtp', fmtInt], ['Repair orders', 'ro', fmtInt], ['PDI vehicles', 'pdi', fmtInt], ['Repeat vehicles from the previous year', 'rep', fmtInt],
     // the rest of the figures of 17.1 / 2.1, so the three tables show the same set (EM + BS where the figure has both)
     ['Target achievement', 'ach', pct], ['Gap to target', 'gap', egpC], ['Car entries', 'entries', fmtInt], ['Revenue per RO', 'revPerRo', egp], ['Revenue per vehicle', 'revPerVin', egp], ['Revenue per working day', 'revWd', egp], ['Working days', 'wd', fmtInt],
     ['Repair orders [EM + BS]', 'ros', fmtInt, 1], ['Discount value [EM + BS]', 'disc', egpC, 1], ['Discounted ROs [EM + BS]', 'discRos', fmtInt, 1], ['Discount rate [EM + BS]', 'discR', pct, 1], ['Periodic-maintenance ROs', 'perRos', fmtInt],
-    ['Oil consumed (litres)', 'oilL', v => `${fmtInt(v)} L`], ['Oil weight (kg)', 'oilKg', v => `${fmtInt(v)} kg`], ['Oil revenue', 'oilRev', egpC],
+    ['Oil revenue', 'oilRev', egpC],
     ['Parts revenue — cash', 'partsC', egpC], ['Parts revenue — warranty', 'partsW', egpC], ['Labour revenue — cash', 'labC', egpC], ['Labour revenue — warranty', 'labW', egpC],
     ['Parts per RO [EM + BS]', 'pRo', egp, 1], ['Parts per VTP [EM + BS]', 'pVin', egp, 1], ['Labour per RO [EM + BS]', 'lRo', egp, 1], ['Labour per VTP [EM + BS]', 'lVin', egp, 1],
     ['Labour / parts ratio [EM + BS]', 'lp', pct, 1], ['Warranty / cash ratio [EM + BS]', 'wc', pct, 1]];
@@ -1507,11 +1516,11 @@ function histYearSec() {
   const cell = (y, key, fm, sp) => {
     const v = g(y, key); if (!Number.isFinite(v)) return dash;
     const sub = sp ? `<div class="mini">[EM ${Number.isFinite(g(y, key + 'EM')) ? fm(g(y, key + 'EM')) : 'N/A'} + BS ${Number.isFinite(g(y, key + 'BS')) ? fm(g(y, key + 'BS')) : 'N/A'}]</div>` : '';
-    return `<div style="white-space:nowrap">${chip(step(y - 1, y, key))} <b>${fm(v)}</b></div>${sub}`;
+    return `<div style="white-space:nowrap">${chip(step(y - 1, y, key))} <b>${key === 'oilT' ? oilTL(v, g(y, 'oilL')) : fm(v)}</b></div>${sub}`;
   };
   const head = ['Figure'].concat(years.map(lbl));
   const rows = ROWS.map(([lb, key, fm, sp]) => [`<b>${lb}</b>`].concat(years.map(y => cell(y, key, fm, sp))));
-  const full = () => ROWS.map(([lb, key]) => [lb].concat(years.map(y => { const v = g(y, key); return Number.isFinite(v) ? (key === 'oilT' || key === 'labRate' || key === 'cashRate' || key === 'warRate' || key === 'oilP' ? Math.round(v * 10) / 10 : (key === 'ach' || key === 'discR' || key === 'lp' || key === 'wc') ? Math.round(v * 10000) / 10000 : Math.round(v)) : ''; })));
+  const full = () => ROWS.map(([lb, key]) => [lb].concat(years.map(y => { const v = g(y, key); if (key === 'oilT' && Number.isFinite(v)) return oilTL(v, g(y, 'oilL')); return Number.isFinite(v) ? (key === 'oilT' || key === 'labRate' || key === 'cashRate' || key === 'warRate' || key === 'oilP' ? Math.round(v * 10) / 10 : (key === 'ach' || key === 'discR' || key === 'lp' || key === 'wc') ? Math.round(v * 10000) / 10000 : Math.round(v)) : ''; })));
   return sec('Year by year', `Each column is one full year, January to December, from 2022; ${y1} is the year to date (January to ${FMON[lm - 1]}). In each cell: (change against the year before) <b>value</b>; green = up, red = down.${ytd ? ` The change into ${y1} compares with January–${FMON[lm - 1]} ${y1 - 1}, the same months.` : ''} Labour rate = labour revenue ÷ billed hours; cash and warranty labour rates = the same on cash lines and on warranty lines. Oil price = oil revenue ÷ litres. Repeat vehicles = vehicles of the year that also came in the 12 months before it. Follows the branch and EM/BS filter; not the month range.`,
     table(head, rows, { align: [''].concat(years.map(() => 'num')), fullHead: () => head, fullFn: full }));
 }
@@ -1528,13 +1537,13 @@ function pageHistory() {
     const months = A.imports.filter(x => x.kind === 'target' && x.ext && x.ext.totalSales).map(x => +x.period.replace('-', ''));
     if (months.length) {
       const yrs = [...new Set(months.map(m => Math.floor(m / 100)))].sort(), lastT = Math.max(...months);
-      h += histTable('Total Renault sales by month (target report)', `“4- Total Renault — Total Sales” as reported in each monthly target report (Daily Sales Report): Budget, Achieve and % Achieve, ${yrs[0]} to ${ymLbl(lastT)}. It includes external parts sales (counter, dealer, wholesale) besides the workshops, so it is higher than the revenue elsewhere in the app. Under each achieved and budget value: the change against the same month of the year before (for the first year, against the “last year” column of the same report); green = up, red = down. Months without a saved total are re-read when their target file is uploaded again.`, yrs, lastT,
-        ym => { const t = tsOf(ym); if (!t) return { ach: NaN, target: NaN }; return { ach: Number.isFinite(t.actual) ? t.actual * scale : NaN, target: t.budget > 0 ? t.budget * scale : NaN, prevAch: t.prior > 0 ? t.prior * scale : NaN }; }, { target: true, yoy: true });
-    } else h += histTable('Total Renault sales by month (target report)', '“4- Total Renault — Total Sales” (Budget, Achieve, % Achieve) from each monthly target report. <b>No saved target report has this line yet:</b> upload the monthly target Excel files again in Data &amp; imports (you can select them all, or the whole folder, at once). The app reads the line and fills this table; nothing else in the saved reports changes.', years, lastYm, () => ({ ach: NaN, target: NaN }), { target: true });
+      h += histTable('Total Renault sales by month (target report) — Renault sales (including wholesale)', `“4- Total Renault — Total Sales” as reported in each monthly target report (Daily Sales Report): Budget, Achieve and % Achieve, ${yrs[0]} to ${ymLbl(lastT)}. It includes external parts sales (counter, dealer, wholesale) besides the workshops, so it is higher than the revenue elsewhere in the app. Under each achieved and budget value: the change against the same month of the year before (for the first year, against the “last year” column of the same report); green = up, red = down. Months without a saved total are re-read when their target file is uploaded again.${adjNote()}`, yrs, lastT,
+        ym => { const t = tsOf(ym); if (!t) return { ach: NaN, target: NaN }; return { ach: Number.isFinite(t.actual) ? t.actual * scale : NaN, target: t.budget > 0 ? t.budget * scale * C.targetFactor(A.cfg, ym) : NaN, prevAch: t.prior > 0 ? t.prior * scale : NaN }; }, { target: true, yoy: true });
+    } else h += histTable('Total Renault sales by month (target report) — Renault sales (including wholesale)', '“4- Total Renault — Total Sales” (Budget, Achieve, % Achieve) from each monthly target report. <b>No saved target report has this line yet:</b> upload the monthly target Excel files again in Data &amp; imports (you can select them all, or the whole folder, at once). The app reads the line and fills this table; nothing else in the saved reports changes.', years, lastYm, () => ({ ach: NaN, target: NaN }), { target: true });
   }
   h += `<div class="notice">Each table below has the months January to December as rows and one block of columns per year. Green % = 100% of target or more; the change chips compare the same month with the year before.</div>`;
   // 1. total revenue against target (the same figures as Target achievement elsewhere)
-  h += histTable('Achieved, target and % of achievement by month', `Revenue against the monthly target, ${range}. Achieved = invoiced revenue of the units that have a target; % = achieved ÷ target. Under each achieved and target value: the change against the same month of the year before (green = up, red = down).${foot}`, years, lastYm,
+  h += histTable('Renault sales (workshops only)', `Achieved, target and % of achievement by month: revenue against the monthly target, ${range}. Workshops only — no counter, dealer or wholesale sales. Achieved = invoiced revenue of the units that have a target; % = achieved ÷ target. Under each achieved and target value: the change against the same month of the year before (green = up, red = down).${adjNote()}${foot}`, years, lastYm,
     ym => { const c = histCell({ comp: 0, scopes: all, tb: ['budget'], ta: ['actual'], prior: true }, ym);
       // the same month a year earlier from this month's target file (“last year” column), used for the first year shown
       const t = T && T.byMonth.get(ym); if (t) { let p = 0; for (const [u, tu] of t.units) { const ui = S.units.indexOf(u); if (ui < 0 || (f0.branches && !f0.branches.has(S.unitBranch[ui]))) continue; p += tu.prior || 0; } if (p > 0) c.prevAch = p; }
