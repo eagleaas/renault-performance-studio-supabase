@@ -1568,8 +1568,8 @@ function pageHistory() {
       return c; }, { target: true, yoy: true });
   // 2. oil
   const oilByYm = (() => { const cov = [...A.coverage]; if (!cov.length) return new Map(); const o = oilCalc(F({ s: Math.min(...cov), e: Math.max(...cov) })); return o.ym; })();
-  h += histTable('Oil consumed by month (litres)', `Litres of the oils in the oil list (Parts tab), ${range}; the change is against the same month a year earlier.${foot}`, years, lastYm,
-    ym => { const o = oilByYm.get(ym); return { ach: A.coverage.has(ym) ? (o ? o.l : 0) : NaN }; }, { fmt: v => fmtL(v) });
+  h += histTable('Oil consumed by month (tonnes)', `Weight in tonnes of the oils in the oil list (Parts tab), ${range}; the change is against the same month a year earlier. 1 tonne = 1,000 kg (litres × the weight per litre set in the oil list).${foot}`, years, lastYm,
+    ym => { const o = oilByYm.get(ym); return { ach: A.coverage.has(ym) ? (o ? o.kg / 1000 : 0) : NaN }; }, { fmt: v => v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' t', fx: v => Math.round(v * 1000) / 1000 });
   // 3–6. parts, labour, other, labour + other against their own targets
   h += histTable('Parts revenue by month', `Parts revenue against the parts target, ${range}.${foot}`, years, lastYm, ym => histCell({ comp: 1, scopes: all, tb: ['parB'], ta: ['parA'] }, ym), { target: true });
   h += histTable('Labour revenue by month', `Labour revenue against the labour target, ${range}.${foot}`, years, lastYm, ym => histCell({ comp: 2, scopes: all, tb: ['labB'], ta: ['labA'] }, ym), { target: true });
