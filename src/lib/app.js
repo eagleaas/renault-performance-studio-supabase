@@ -541,15 +541,18 @@ function hbars(rows, o) {
   if (!rows.length) return `<div class="empty"><strong>Nothing to show</strong>${esc(o.emptyText || 'No records for these filters.')}</div>`;
   const max = o.max || Math.max(...rows.map(r => r.segs.reduce((t, sg) => t + Math.max(0, sg.v), 0)), ...rows.map(r => (r.marker || 0)), 1e-9);
   if (o.wide == null) o = Object.assign({}, o, { wide: rows.some(r => txt(r.label).length > 20) }); // names longer than the narrow column: show them in full
+  // on screen every bar chart is a table: a small bar under the name in the first column, all the figures beside it
+  const anySub = rows.some(r => r.sub), anyBrk = rows.some(r => r.segs.length > 1) && !o.noBrk;
   const items = rows.map(r => {
     const multiSeg = r.segs.length > 1;
-    const segs = r.segs.map(sg => { const w = (Math.max(0, sg.v) / max) * 100; return `<i class="seg" style="width:${w}%;background:${sg.color}" title="${esc(sg.name ? sg.name + ': ' : '')}${esc(sg.label || '')}">${multiSeg && w >= 9 ? `<span>${o.max === 1 ? pct(sg.v) : compact(sg.v)}</span>` : ''}</i>`; }).join('');
-    const brk = multiSeg && !o.noBrk ? `<div class="mini segbrk">${r.segs.map(sg => `<span><i class="sw sq" style="background:${sg.color}"></i>${esc(sg.name || '')} ${o.max === 1 ? pct(sg.v) : compact(sg.v)}</span>`).join('')}</div>` : '';
+    const segs = r.segs.map(sg => { const w = (Math.max(0, sg.v) / max) * 100; return `<i class="seg" style="width:${w}%;background:${sg.color}" title="${esc(sg.name ? sg.name + ': ' : '')}${esc(sg.label || '')}"></i>`; }).join('');
+    const brk = multiSeg && !o.noBrk ? `<div class="mini segbrk" style="justify-content:flex-start;margin:0;max-width:none">${r.segs.map(sg => `<span><i class="sw sq" style="background:${sg.color}"></i>${esc(sg.name || '')} ${o.max === 1 ? pct(sg.v) : compact(sg.v)}</span>`).join('')}</div>` : '';
     const mk = r.marker ? `<b style="left:${Math.min(100, (r.marker / max) * 100)}%" title="Target"></b>` : '';
-    return `<div class="hrow" style="display:grid;grid-template-columns:${o.wide ? 'minmax(160px,42%) minmax(80px,1fr) auto' : 'minmax(90px,170px) minmax(0,1fr) auto'};gap:10px;align-items:center;padding:5px 0"><div style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;${o.wide ? 'line-height:1.3' : 'white-space:nowrap'}" title="${esc(r.label)}">${esc(r.label)}</div><div class="bar" style="height:16px;display:flex">${segs}${mk}</div><div style="font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap">${r.value}${brk}${r.sub ? `<div class="mini">${r.sub}</div>` : ''}</div></div>`;
+    return `<tr class="hrow"><td><div style="font-size:12.5px;line-height:1.3" title="${esc(r.label)}"><b>${esc(r.label)}</b></div><div class="bar" style="height:7px;width:100%;max-width:150px;min-width:60px;margin-top:5px;display:flex">${segs}${mk}</div></td><td class="num">${r.value}</td>${anySub ? `<td class="num">${r.sub || ''}</td>` : ''}${anyBrk ? `<td>${brk}</td>` : ''}</tr>`;
   }).join('');
+  const head = `<tr><th>${esc(o.head || 'Item')}</th><th class="num">${esc(o.valueHead || 'Value')}</th>${anySub ? `<th class="num">${esc(o.subHead || 'Details')}</th>` : ''}${anyBrk ? '<th>Breakdown</th>' : ''}</tr>`;
   const leg = o.legend ? `<div class="legend">${o.legend.map(l => `<span><i class="sw sq" style="background:${l[1]}"></i>${esc(l[0])}</span>`).join('')}${rows.some(r => r.marker) ? '<span><i class="sw sq" style="background:var(--fg);width:3px"></i>Target</span>' : ''}</div>` : '';
-  return `<div role="list" class="hlist" aria-label="${esc(o.aria || 'Bar chart')}">${items}</div>${leg}`;
+  return `<div class="scroll hlist"><table class="table" style="min-width:0" aria-label="${esc(o.aria || 'Bar chart')}"><thead>${head}</thead><tbody>${items}</tbody></table></div>${leg}`;
 }
 function table(head, rows, opts) {
   opts = opts || {};
