@@ -888,6 +888,20 @@ function branchTargets(f) {
   for (const r of ach.rows) { const bi = S.unitBranch[r.ui]; const o = out.get(bi) || { rev: 0, target: 0 }; if (r.target > 0) { o.rev += r.rev; o.target += r.target; } out.set(bi, o); }
   return { by: out, ach };
 }
+/* 7.1: one table, all the figures beside a small revenue bar in the first column */
+function branchAchTable(list) {
+  const max = Math.max(1e-9, ...list.map(x => Math.max(x.sm.rev, x.target || 0)));
+  const bar = x => { const ach = x.target > 0 ? x.sm.rev / x.target : NaN, col = x.target > 0 ? statusColor(ach) : 'var(--blue)';
+    return `<div class="bar" style="height:7px;width:100%;max-width:150px;margin-top:5px;position:relative;display:flex"><i class="seg" style="width:${Math.max(0, x.sm.rev) / max * 100}%;background:${col}"></i>${x.target > 0 ? `<b style="left:${Math.min(100, x.target / max * 100)}%" title="Target"></b>` : ''}</div>`; };
+  const rows = list.map(x => { const t = x.target > 0, ach = t ? x.sm.rev / x.target : NaN, ros = x.sm.ros, vtp = x.sm.vins;
+    return [`<b>${esc(x.label)}</b>${bar(x)}`, egp(x.sm.rev), t ? egp(x.target) : '<span class="mini">—</span>', t ? `<b class="ach ${C.targetStatus(ach)}">${achPct(ach)}</b>` : '<span class="mini">N/A</span>', t ? `<span style="color:${x.sm.rev >= x.target ? 'var(--on)' : 'var(--below)'}">${x.sm.rev >= x.target ? '+' : '−'}${egp(Math.abs(x.sm.rev - x.target))}</span>` : '<span class="mini">—</span>', t ? statusTag(ach) : '<span class="tag">No target</span>', fmtInt(ros), fmtInt(vtp), ros > 0 ? egp(x.sm.rev / ros) : '<span class="mini">N/A</span>'];
+  });
+  const T = list.filter(x => x.target > 0), tr = T.reduce((n, x) => n + x.sm.rev, 0), tt = T.reduce((n, x) => n + x.target, 0), all = list.reduce((n, x) => n + x.sm.rev, 0), ar = tt > 0 ? tr / tt : NaN;
+  const tot = ['Total (branches with a target)', egp(all), tt > 0 ? egp(tt) : '—', Number.isFinite(ar) ? `<b class="ach ${C.targetStatus(ar)}">${achPct(ar)}</b>` : 'N/A', tt > 0 ? `${tr >= tt ? '+' : '−'}${egp(Math.abs(tr - tt))}` : '—', Number.isFinite(ar) ? statusTag(ar) : '', fmtInt(list.reduce((n, x) => n + x.sm.ros, 0)), '', ''];
+  tot._cls = 'total';
+  rows.push(tot);
+  return table(['Branch', 'Revenue', 'Target', 'Achievement', 'Gap to target', 'Status', 'Repair orders', 'Vehicles', 'Revenue per RO'], rows, { align: ['', 'num', 'num', 'num', 'num', '', 'num', 'num', 'num'] });
+}
 function pageBranches() {
   const S = A.S, cur = stats(A.f.s, A.f.e);
   const allF = F({ act: 'all' }), allIdx = C.select(S, allF);
@@ -897,7 +911,7 @@ function pageBranches() {
   let h = '';
   // 1. achievement
   const achList = rows.map(r => ({ label: r.name, sm: r.sm, target: r.t && r.t.target > 0 && A.f.act !== 'PDI' ? r.t.target : 0 }));
-  h += sec('Branch achievement', `Revenue against target for ${ymLbl(A.f.s)}${A.f.s !== A.f.e ? '–' + ymLbl(A.f.e) : ''}. Green is 100% or more, amber within 10% of target, red more than 10% below. The black tick marks the target.`, revRows(achList, { byStatus: true, aria: 'Branch achievement' }) + `<div class="legend"><span><i class="sw sq" style="background:var(--on)"></i>On target (≥ 100%)</span><span><i class="sw sq" style="background:var(--amber)"></i>Within 10%</span><span><i class="sw sq" style="background:var(--below)"></i>More than 10% below</span><span><i class="sw sq" style="background:var(--blue)"></i>No target</span><span><i class="sw sq" style="background:var(--fg);width:3px"></i>Target</span></div>`);
+  h += sec('Branch achievement', `Revenue against target for ${ymLbl(A.f.s)}${A.f.s !== A.f.e ? '–' + ymLbl(A.f.e) : ''}, one row per branch. The small bar under each branch name shows revenue: green is 100% or more, amber within 10% of target, red more than 10% below, blue no target; the black tick marks the target.`, branchAchTable(achList) + `<div class="legend"><span><i class="sw sq" style="background:var(--on)"></i>On target (≥ 100%)</span><span><i class="sw sq" style="background:var(--amber)"></i>Within 10%</span><span><i class="sw sq" style="background:var(--below)"></i>More than 10% below</span><span><i class="sw sq" style="background:var(--blue)"></i>No target</span><span><i class="sw sq" style="background:var(--fg);width:3px"></i>Target</span></div>`);
   h += statusGroupsSection();
   // 2. combined mix
   const byBC = C.groupBy(S, cur.idx, i => S.br[i] * 4 + S.cw[i]);
