@@ -889,18 +889,18 @@ function branchTargets(f) {
   return { by: out, ach };
 }
 /* 7.1: one table, all the figures beside a small revenue bar in the first column */
-function branchAchTable(list) {
+function branchAchTable(list, prior, plbl) {
   const max = Math.max(1e-9, ...list.map(x => Math.max(x.sm.rev, x.target || 0)));
   const bar = x => { const ach = x.target > 0 ? x.sm.rev / x.target : NaN, col = x.target > 0 ? statusColor(ach) : 'var(--blue)';
     return `<div class="bar" style="height:7px;width:100%;max-width:150px;margin-top:5px;position:relative;display:flex"><i class="seg" style="width:${Math.max(0, x.sm.rev) / max * 100}%;background:${col}"></i>${x.target > 0 ? `<b style="left:${Math.min(100, x.target / max * 100)}%" title="Target"></b>` : ''}</div>`; };
   const rows = list.map(x => { const t = x.target > 0, ach = t ? x.sm.rev / x.target : NaN, ros = x.sm.ros, vtp = x.sm.vins;
-    return [`<b>${esc(x.label)}</b>${bar(x)}`, egp(x.sm.rev), t ? egp(x.target) : '<span class="mini">—</span>', t ? `<b class="ach ${C.targetStatus(ach)}">${achPct(ach)}</b>` : '<span class="mini">N/A</span>', t ? `<span style="color:${x.sm.rev >= x.target ? 'var(--on)' : 'var(--below)'}">${x.sm.rev >= x.target ? '+' : '−'}${egp(Math.abs(x.sm.rev - x.target))}</span>` : '<span class="mini">—</span>', t ? statusTag(ach) : '<span class="tag">No target</span>', fmtInt(ros), fmtInt(vtp), ros > 0 ? egp(x.sm.rev / ros) : '<span class="mini">N/A</span>'];
+    return [`<b>${esc(x.label)}</b>${bar(x)}`, egp(x.sm.rev), t ? egp(x.target) : '<span class="mini">—</span>', t ? `<b class="ach ${C.targetStatus(ach)}">${achPct(ach)}</b>` : '<span class="mini">N/A</span>', prior ? achText(prior.get(x.bi)) : '', t ? `<span style="color:${x.sm.rev >= x.target ? 'var(--on)' : 'var(--below)'}">${x.sm.rev >= x.target ? '+' : '−'}${egp(Math.abs(x.sm.rev - x.target))}</span>` : '<span class="mini">—</span>', t ? statusTag(ach) : '<span class="tag">No target</span>', fmtInt(ros), fmtInt(vtp), ros > 0 ? egp(x.sm.rev / ros) : '<span class="mini">N/A</span>'];
   });
   const T = list.filter(x => x.target > 0), tr = T.reduce((n, x) => n + x.sm.rev, 0), tt = T.reduce((n, x) => n + x.target, 0), all = list.reduce((n, x) => n + x.sm.rev, 0), ar = tt > 0 ? tr / tt : NaN;
-  const tot = ['Total (branches with a target)', egp(all), tt > 0 ? egp(tt) : '—', Number.isFinite(ar) ? `<b class="ach ${C.targetStatus(ar)}">${achPct(ar)}</b>` : 'N/A', tt > 0 ? `${tr >= tt ? '+' : '−'}${egp(Math.abs(tr - tt))}` : '—', Number.isFinite(ar) ? statusTag(ar) : '', fmtInt(list.reduce((n, x) => n + x.sm.ros, 0)), '', ''];
+  const tot = ['Total (branches with a target)', egp(all), tt > 0 ? egp(tt) : '—', Number.isFinite(ar) ? `<b class="ach ${C.targetStatus(ar)}">${achPct(ar)}</b>` : 'N/A', prior ? achText(prior.get('total')) : '', tt > 0 ? `${tr >= tt ? '+' : '−'}${egp(Math.abs(tr - tt))}` : '—', Number.isFinite(ar) ? statusTag(ar) : '', fmtInt(list.reduce((n, x) => n + x.sm.ros, 0)), '', ''];
   tot._cls = 'total';
   rows.push(tot);
-  return table(['Branch', 'Revenue', 'Target', 'Achievement', 'Gap to target', 'Status', 'Repair orders', 'Vehicles', 'Revenue per RO'], rows, { align: ['', 'num', 'num', 'num', 'num', '', 'num', 'num', 'num'] });
+  return table(['Branch', 'Revenue', 'Target', 'Achievement', `Achievement ${plbl}`, 'Gap to target', 'Status', 'Repair orders', 'Vehicles', 'Revenue per RO'], rows, { align: ['', 'num', 'num', 'num', 'num', 'num', '', 'num', 'num', 'num'] });
 }
 function pageBranches() {
   const S = A.S, cur = stats(A.f.s, A.f.e);
@@ -910,8 +910,9 @@ function pageBranches() {
   const rows = [...byB].map(([bi, ix]) => ({ bi, name: S.branches[bi], sm: C.summarize(S, ix), t: tg.by.get(bi) })).sort((a, b) => b.sm.rev - a.sm.rev);
   let h = '';
   // 1. achievement
-  const achList = rows.map(r => ({ label: r.name, sm: r.sm, target: r.t && r.t.target > 0 && A.f.act !== 'PDI' ? r.t.target : 0 }));
-  h += sec('Branch achievement', `Revenue against target for ${ymLbl(A.f.s)}${A.f.s !== A.f.e ? '–' + ymLbl(A.f.e) : ''}, one row per branch. The small bar under each branch name shows revenue: green is 100% or more, amber within 10% of target, red more than 10% below, blue no target; the black tick marks the target.`, branchAchTable(achList) + `<div class="legend"><span><i class="sw sq" style="background:var(--on)"></i>On target (≥ 100%)</span><span><i class="sw sq" style="background:var(--amber)"></i>Within 10%</span><span><i class="sw sq" style="background:var(--below)"></i>More than 10% below</span><span><i class="sw sq" style="background:var(--blue)"></i>No target</span><span><i class="sw sq" style="background:var(--fg);width:3px"></i>Target</span></div>`);
+  const pr71 = prevRange(), plbl71 = `${ymLbl(pr71.s)}${pr71.len > 1 ? '–' + ymLbl(pr71.e) : ''}`, ptg = branchTargets(F({ s: pr71.s, e: pr71.e })), pAch = new Map(); { let pr = 0, pt = 0; for (const [bi, o] of ptg.by) { pAch.set(bi, o.target > 0 ? o.rev / o.target : NaN); pr += o.rev; pt += o.target; } pAch.set('total', pt > 0 ? pr / pt : NaN); }
+  const achList = rows.map(r => ({ bi: r.bi, label: r.name, sm: r.sm, target: r.t && r.t.target > 0 && A.f.act !== 'PDI' ? r.t.target : 0 }));
+  h += sec('Branch achievement', `Revenue against target for ${ymLbl(A.f.s)}${A.f.s !== A.f.e ? '–' + ymLbl(A.f.e) : ''}, one row per branch. The small bar under each branch name shows revenue: green is 100% or more, amber within 10% of target, red more than 10% below, blue no target; the black tick marks the target.`, branchAchTable(achList, pAch, plbl71) + `<div class="legend"><span><i class="sw sq" style="background:var(--on)"></i>On target (≥ 100%)</span><span><i class="sw sq" style="background:var(--amber)"></i>Within 10%</span><span><i class="sw sq" style="background:var(--below)"></i>More than 10% below</span><span><i class="sw sq" style="background:var(--blue)"></i>No target</span><span><i class="sw sq" style="background:var(--fg);width:3px"></i>Target</span></div>`);
   h += statusGroupsSection();
   // 2. combined mix
   const byBC = C.groupBy(S, cur.idx, i => S.br[i] * 4 + S.cw[i]);
@@ -3288,13 +3289,16 @@ function prevRange() { const len = (Math.floor(A.f.e / 100) * 12 + A.f.e % 100) 
 function statusGroupsSection() {
   const S = A.S, pr = prevRange();
   const cur = C.achievement(S, A.T, F()), prv = C.achievement(S, A.T, F({ s: pr.s, e: pr.e }));
-  const pm = new Map(prv.rows.map(r => [r.unit, r]));
-  const rows = cur.rows.filter(r => r.target > 0).map(r => { const p = pm.get(r.unit); const ca = r.rev / r.target, pa = p && p.target > 0 ? p.rev / p.target : NaN; const con = C.roundPct(ca) >= 100, pon = Number.isFinite(pa) && C.roundPct(pa) >= 100; const grp = !Number.isFinite(pa) ? 'No previous target' : con && pon ? 'On target both periods' : con ? 'Recovered to target' : pon ? 'Slipped below target' : 'Below target both periods'; return { unit: r.unit, ca, pa, d: ca - pa, grp, rev: r.rev }; }).sort((a, b) => b.rev - a.rev);
+  // per branch: EM and BS target and achievement, and the branch total against the previous period
+  const agg = res => { const m = new Map(); for (const r of res.rows) { if (!(r.target > 0)) continue; const bi = S.unitBranch[r.ui], sc = S.unitScope[r.ui]; const o = m.get(bi) || { EM: { rev: 0, t: 0 }, BS: { rev: 0, t: 0 }, rev: 0, t: 0 }; const k = sc === 'BS' ? 'BS' : 'EM'; o[k].rev += r.rev; o[k].t += r.target; o.rev += r.rev; o.t += r.target; m.set(bi, o); } return m; };
+  const cm = agg(cur), pm = agg(prv);
+  const rows = [...cm].map(([bi, o]) => { const p = pm.get(bi), ca = o.rev / o.t, pa = p && p.t > 0 ? p.rev / p.t : NaN; const con = C.roundPct(ca) >= 100, pon = Number.isFinite(pa) && C.roundPct(pa) >= 100; const grp = !Number.isFinite(pa) ? 'No previous target' : con && pon ? 'On target both periods' : con ? 'Recovered to target' : pon ? 'Slipped below target' : 'Below target both periods'; return { name: S.branches[bi], o, ca, pa, d: ca - pa, grp }; }).sort((a, b) => b.o.rev - a.o.rev);
   const groups = ['On target both periods', 'Recovered to target', 'Slipped below target', 'Below target both periods', 'No previous target'];
   const gcls = { 'On target both periods': 'on', 'Recovered to target': 'blue', 'Slipped below target': 'near', 'Below target both periods': 'below', 'No previous target': '' };
   const lbl = `${ymLbl(pr.s)}${pr.len > 1 ? '–' + ymLbl(pr.e) : ''}`;
-  const chips = `<div class="kv">${groups.filter(g => rows.some(r => r.grp === g)).map(g => `<div><span>${g}</span><b>${rows.filter(r => r.grp === g).length}</b><div class="mini">${rows.filter(r => r.grp === g).map(r => esc(r.unit)).join(', ')}</div></div>`).join('')}</div>`;
-  return sec('Achievement change and target status', `Each unit's achievement against the previous period of the same length (${lbl}); change in percentage points. Status uses achievement rounded to 0.1%.`, chips + table(['Unit', `Achievement ${esc(lbl)}`, 'Achievement now', 'Change', 'Status'], rows.map(r => [esc(r.unit), achText(r.pa), achText(r.ca), ppChip(r.d), `<span class="tag ${gcls[r.grp]}">${r.grp}</span>`])));
+  const chips = `<div class="kv">${groups.filter(g => rows.some(r => r.grp === g)).map(g => `<div><span>${g}</span><b>${rows.filter(r => r.grp === g).length}</b><div class="mini">${rows.filter(r => r.grp === g).map(r => esc(r.name)).join(', ')}</div></div>`).join('')}</div>`;
+  const part = x => (x.t > 0 ? [egp(x.t), achText(x.rev / x.t)] : ['<span class="mini">—</span>', '<span class="mini">—</span>']);
+  return sec('Achievement change and target status', `Each branch's EM and BS target and achievement for the selected period, and the change of the branch's total achievement against the previous period of the same length (${lbl}), in percentage points. Status compares the two periods; achievement is rounded to 0.1%.`, chips + table(['Branch', 'EM target', 'EM achievement', 'BS target', 'BS achievement', 'Change', 'Status'], rows.map(r => [`<b>${esc(r.name)}</b>`, ...part(r.o.EM), ...part(r.o.BS), ppChip(r.d), `<span class="tag ${gcls[r.grp]}">${r.grp}</span>`])));
 }
 function revenueLinesSection() {
   const S = A.S, f = F();
